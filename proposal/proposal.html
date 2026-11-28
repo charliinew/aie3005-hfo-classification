@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AIE3005 Project Proposal</title>
+<style>
+  @page { size: A4; margin: 12mm 17mm 10mm 17mm; }
+  @page land { size: A4 landscape; margin: 14mm 17mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+    font-size: 12.5px;
+    line-height: 1.36;
+    color: #222;
+  }
+  a { color: #1f4e8c; }
+
+  h1 { font-size: 24.5px; line-height: 1.18; color: #1f4e8c; margin: 0; }
+  .subtitle { font-size: 13px; color: #666; margin: 4px 0 9px; }
+  .rule { border: 0; border-top: 3px solid #1f4e8c; margin: 0 0 9px; }
+
+  .meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 10px;
+    font-size: 12px;
+    line-height: 1.33;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #bbb;
+    margin-bottom: 10px;
+  }
+  .meta dt { font-weight: 700; }
+  .meta dd { margin: 0; }
+
+  h2 { font-size: 15px; line-height: 1.2; color: #1f4e8c; margin: 9px 0 4px; }
+  p { margin: 0 0 6px; text-align: justify; }
+  ul { margin: 0 0 6px; padding-left: 17px; }
+  li { margin-bottom: 2px; text-align: justify; }
+
+  .refs { font-size: 10.5px; line-height: 1.33; color: #555; margin-top: 7px; }
+  .refs p { margin: 0; text-align: left; }
+
+  .figure-page { page: land; break-before: page; }
+  .figure-page img { display: block; width: 100%; max-height: 160mm; object-fit: contain; margin-top: 6px; }
+  .caption { font-size: 11px; color: #666; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>Automatic Classification of HFO Candidates in Intracranial EEG</h1>
+<div class="subtitle">AIE 3005: Signal Analysis and Representation · Project proposal</div>
+<hr class="rule">
+
+<dl class="meta">
+  <dt>Team:</dt>
+  <dd>Charles Ignoux (ID 326040015)<br>Alexis Seymour (ID 326040021)</dd>
+  <dt>Date:</dt>
+  <dd>27 November 2026</dd>
+  <dt>Repository:</dt>
+  <dd><a href="https://github.com/charliinew/aie3005-hfo-classification">https://github.com/charliinew/aie3005-hfo-classification</a></dd>
+</dl>
+
+<h2>1. Idea</h2>
+<p>In drug-resistant epilepsy, surgery depends on locating the brain tissue that generates seizures.
+<em>High-frequency oscillations</em> (HFOs, roughly 80-500 Hz) in intracranial EEG (iEEG) are a candidate
+marker of this tissue. Automatic detectors find them, but they also return many false events, and reviewing
+these by eye is slow. Given a short single-channel window centred on an automatically detected candidate, we
+decide whether it is a <strong>real HFO (1)</strong> or an <strong>artefact (0)</strong>. If time allows,
+real HFOs are further separated into HFOs with and without a co-occurring spike.</p>
+<p>The project applies the course pipeline to a real signal: pre-processing, signal analysis (power spectral
+density, time-frequency analysis), learned representations and a decision stage. The central question is
+<strong>which representation of the signal works best</strong>. We compare a band-power baseline with
+logistic regression, a 1D CNN on the filtered window and a 2D CNN on its time-frequency image.</p>
+
+<h2>2. Data</h2>
+<p>We use the expert-labelled recordings shared by the authors of <strong>Omni-iEEG</strong> [1, 2].
+Candidates were detected automatically with the STE, MNI and Hilbert detectors, then labelled by expert
+epileptologists as artefact, HFO without spike or HFO with spike. Following the instructor's advice that
+different machines could bias the results, we keep <strong>one centre only (UCLA)</strong>. Counts below
+come from the annotation files, before cleaning.</p>
+<ul>
+  <li><strong>29 patients, 34 recordings</strong>, sampled at 2 kHz.</li>
+  <li><strong>27,589 candidates:</strong> 5,549 artefacts and 22,040 real HFOs (6,748 without spike,
+    15,292 with spike).</li>
+</ul>
+<p><strong>First steps:</strong> load the recordings and check that event start and end
+samples match the signal; review the 357 events longer than 1 s and the 4 positions with contradictory
+duplicate labels; confirm the acquisition system and the data licence with the authors.</p>
+<p><strong>Optional second dataset, for spikes:</strong> Falach et al. [3], expert-marked interictal
+discharges in short sleep iEEG excerpts shared at 1 kHz. We would use only the 10 UCLA patients annotated on
+all intracranial channels. It is a separate task, trained and tested on its own, never mixed with the HFO
+data.</p>
+
+<h2>3. Method</h2>
+<ul>
+  <li><strong>Pre-processing:</strong> notch filtering of the 60 Hz mains frequency and its harmonics,
+    band-pass filtering, normalisation, and a 1 s window centred on each candidate.</li>
+  <li><strong>Filtering study:</strong> HFO band (80-500 Hz) versus a broader band (1-500 Hz) that keeps the
+    slower spike waveform.</li>
+</ul>
+
+<h2>4. Evaluation</h2>
+<ul>
+  <li><strong>Splits:</strong> by patient, about 20 for training, 4 for validation and 5 for test. Both
+    recordings of a patient stay in the same set, using the authors' patient-to-file mapping.</li>
+  <li><strong>Class imbalance:</strong> about 80% of candidates are real HFOs, so answering “HFO” every time
+    already gives about 80% accuracy. We use weighted losses or resampling on the training set only.</li>
+  <li><strong>Metrics:</strong> false-alarm rate (artefact accepted as HFO), miss rate (real HFO rejected),
+    equal error rate, ROC curve, and precision and recall of the artefact class.</li>
+</ul>
+
+<h2>5. Risks and limits</h2>
+<ul>
+  <li><strong>Scope:</strong> only detector candidates are labelled. We cannot measure HFOs missed by all
+    detectors, and unlabelled signal is not treated as certain background.</li>
+  <li><strong>Label noise:</strong> duplicates and unusual durations are checked before training.</li>
+  <li><strong>Few patients:</strong> results may vary with the split, so we report per-patient results and,
+    if time allows, cross-validation.</li>
+</ul>
+
+<div class="refs">
+  <p>[1] C. Duan, Y. Zhang et al., <em>Omni-iEEG: A Large-Scale, Comprehensive iEEG Dataset and Benchmark for
+    Epilepsy Research</em>, ICLR 2026, <a href="https://arxiv.org/abs/2602.16072">arXiv:2602.16072</a>.</p>
+  <p>[2] Expert-annotated recordings:
+    <a href="https://huggingface.co/datasets/Dadaism6/Omni-iEEG-Raw-Event-EDF">huggingface.co/datasets/Dadaism6/Omni-iEEG-Raw-Event-EDF</a>,
+    with annotation files provided by the authors.</p>
+  <p>[3] R. Falach et al., <em>Annotated interictal discharges in intracranial EEG sleep data and related
+    machine learning detection scheme</em>, Scientific Data 11, 1354, 2024,
+    <a href="https://doi.org/10.1038/s41597-024-04187-y">doi.org/10.1038/s41597-024-04187-y</a>. Data:
+    <a href="https://github.com/nemarDatasets/nm000360">github.com/nemarDatasets/nm000360</a>.</p>
+</div>
+
+<section class="figure-page">
+  <h2>Architecture</h2>
+  <img src="../docs/pipeline.svg" alt="Proposed pipeline">
+  <div class="caption">Figure 1. Proposed pipeline, from a detected HFO candidate to the decision. The
+    baseline feeds the decision stage directly; the dashed block lists optional extensions.</div>
+</section>
+
+</body>
+</html>
