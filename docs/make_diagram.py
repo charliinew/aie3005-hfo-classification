@@ -1,6 +1,4 @@
-# Generates the landscape pipeline diagram (SVG) used in the proposal (Figure 1).
-# Run from the docs/ folder:  python3 make_diagram.py
-PAL = {  # stroke, fill
+PAL = {
     "input":  ("#0f766e", "#e3f4f1"),
     "pre":    ("#0e7490", "#e0f2f8"),
     "base":   ("#b45309", "#fdf0dc"),
@@ -29,8 +27,8 @@ def arr(pts):
     d = "M" + " L".join(f"{x},{y}" for x, y in pts)
     o.append(f'<path d="{d}" fill="none" stroke="#444" stroke-width="2.4" marker-end="url(#a)"/>')
 
-X = [15, 250, 505, 805, 1000]   # column x: input, pre-processing, models, embedding, decision
-W = [195, 210, 260, 160, 170]   # column widths
+X = [15, 250, 505, 805, 1000]
+W = [195, 210, 260, 160, 170]
 
 head(X[0], W[0], "INPUT", "input")
 head(X[1], W[1], "PRE-PROCESSING", "pre")
@@ -38,14 +36,11 @@ head(X[2], W[2], "MODELS", "model")
 head(X[3], W[3], "EMBEDDING", "emb")
 head(X[4], W[4], "DECISION", "dec")
 
-# models column: three rows
 MH = 120
-M1, M2, M3 = 75, 235, 395                 # CNN 1D, CNN 2D, baseline (top y)
-# main row (candidate, pre-processing, decision), centred on CNN 2D
+M1, M2, M3 = 75, 235, 395
 CH = 148
 CY = M2 + MH / 2 - CH / 2
 mid = CY + CH / 2
-# embedding, centred between CNN 1D and CNN 2D
 EH = 150
 EY = (M1 + MH / 2 + mid) / 2 - EH / 2
 emid = EY + EH / 2
@@ -65,24 +60,19 @@ box(X[0], M3 + 40, X[1] + W[1] - X[0], 140, "opt", "Extensions (optional)",
     ["HFO with spike vs. without spike", "autoencoder as an alternative representation",
      "metric learning, self-supervised encoder", "spike detection on Falach data (separate)"], dash=True)
 
-# candidate -> pre-processing
 arr([(X[0] + W[0], mid), (X[1], mid)])
-# pre-processing -> three models
 px = X[1] + W[1]
 sx = px + 22
 for y in (M1 + MH / 2, M3 + MH / 2):
     arr([(px, mid), (sx, mid), (sx, y), (X[2], y)])
 arr([(px, mid), (X[2], mid)])
-# CNNs -> embedding
 mx = X[2] + W[2]
 jx = mx + 22
 arr([(mx, M1 + MH / 2), (jx, M1 + MH / 2), (jx, emid - 25), (X[3], emid - 25)])
 arr([(mx, M2 + MH / 2), (jx, M2 + MH / 2), (jx, emid + 25), (X[3], emid + 25)])
-# embedding -> decision, baseline -> decision (direct)
 dx = X[3] + W[3] + 18
 arr([(X[3] + W[3], emid), (dx, emid), (dx, mid - 30), (X[4], mid - 30)])
 arr([(mx, M3 + MH / 2), (dx, M3 + MH / 2), (dx, mid + 30), (X[4], mid + 30)])
-# decision -> evaluation
 arr([(X[4] + W[4] / 2, CY + CH), (X[4] + W[4] / 2, EVY)])
 
 VW, VH = 1185, EVY + 160
