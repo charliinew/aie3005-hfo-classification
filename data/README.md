@@ -32,6 +32,18 @@ python scripts/download_data.py --edf    # also the 34 raw UCLA EDF recordings (
 python scripts/download_data.py --check  # label counts of the downloaded files
 ```
 
+## Loading
+```python
+from hfo.data import load_ucla
+
+X, meta = load_ucla()  # both official splits; load_ucla(split="train") for one
+# X: (27589, 2000) float32, 2 s windows at 1 kHz
+# meta: one row per window: recording, patient, group, split, detector, method,
+#       artifact, spike, label (1 = real HFO, 0 = artefact), invalid
+```
+The candidate sits at the centre of its window: over all windows, the strongest 80-450 Hz
+activity is a median of 7 ms from the centre (5 ms for HFOs, 75 ms for artefacts).
+
 Content for UCLA, from the annotation files, before cleaning (checked against the downloaded
 files on 2 December 2026: identical):
 
@@ -63,7 +75,7 @@ and take validation from train by patient (issue #7).
 The proposal planned checks on event start and end samples (357 events longer than 1 s, 4 positions
 with contradictory duplicate labels). They need the event-level files (issue #4), so they are
 replaced by checks on the windows themselves:
-- [ ] The candidate sits at the centre of its 2 s window
+- [x] The candidate sits at the centre of its 2 s window (see Loading)
 - [ ] Duplicates: the same event found by several detectors, and contradictory labels between them
 - [ ] Flat, saturated or clipped windows
 - [ ] Confirm the acquisition system and the data licence with the authors
