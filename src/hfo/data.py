@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -7,14 +8,20 @@ import numpy as np
 import pandas as pd
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+from sklearn.model_selection import StratifiedGroupKFold
 
 from hfo import WINDOW_SAMPLES
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "omni-ieeg"
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = ROOT / "data" / "raw" / "omni-ieeg"
+SPLIT_FILE = ROOT / "splits" / "ucla_split.json"
 ANNOT_DIR = Path("derivatives") / "hfo_annotation"
 SPLITS = ("train", "test")
 UCLA = re.compile(r"^(Pt\d+_|sub-UCLA\d+_)")
 SAME_PATIENT = {f"Pt{i}": f"UCLA0{i}" for i in range(1, 6)}
+N_FOLDS = 4
+VAL_FOLD = 0
+SPLIT_COLUMNS = ["patient", "group", "set", "fold"]
 
 COLUMNS = [
     "recording",
@@ -104,3 +111,41 @@ def load_ucla(
     meta["group"] = meta["recording"].map(recording_group)
     meta["label"], meta["invalid"] = map_labels(meta["artifact"], meta["spike"])
     return X, meta[COLUMNS]
+
+
+def make_split(meta: pd.DataFrame, n_folds: int = N_FOLDS) -> pd.DataFrame:
+    both = meta.groupby("patient")["split"].nunique()
+    if (both > 1).any():
+        raise ValueError(f"patients in both official splits: {sorted(both[both > 1].index)}")
+
+    train = meta[meta["split"] == "train"]
+    strata = train["group"] + "_" + train["label"].astype(str)
+    cv = StratifiedGroupKFold(n_splits=n_folds)
+    fold_of = {}
+    for fold, (_, idx) in enumerate(cv.split(train, strata, groups=train["patient"])):
+        fold_of.update(dict.fromkeys(train["patient"].iloc[idx], fold))
+
+    split = meta.groupby("recording")[["patient", "group", "split"]].first()
+    fold = split["patient"].map(fold_of)
+    split["set"] = np.select(
+        [split["split"] == "test", fold == VAL_FOLD], ["test", "val"], default="train"
+    )
+    split["fold"] = fold.astype("Int64")
+    split = split.sort_values(["fold", "patient", "recording"], na_position="last")
+    return split[SPLIT_COLUMNS]
+
+
+def save_split(split: pd.DataFrame, path: str | Path = SPLIT_FILE) -> None:
+    rows = [
+        json.dumps({**r, "fold": None if pd.isna(r["fold"]) else int(r["fold"])})
+        for r in split[SPLIT_COLUMNS].reset_index().to_dict("records")
+    ]
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[\n" + ",\n".join(rows) + "\n]\n")
+
+
+def get_split(path: str | Path = SPLIT_FILE) -> pd.DataFrame:
+    split = pd.DataFrame(json.loads(Path(path).read_text()))
+    split["fold"] = split["fold"].astype("Int64")
+    return split.set_index("recording")[SPLIT_COLUMNS]
