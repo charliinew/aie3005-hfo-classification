@@ -59,8 +59,10 @@ with the HFO data. Download notes and first checks are in [`data/README.md`](dat
   spike waveform.
 
 ## Evaluation
-- **Splits by patient:** about 20 for training, 4 for validation and 5 for test. Both recordings of a
-  patient stay in the same set, using the authors' patient-to-file mapping.
+- **Splits by patient:** the authors' official test set (12 patients), 4 patients for validation and
+  13 for training, fixed in `splits/ucla_split.json` (see [`data/README.md`](data/README.md#splits)).
+  Both recordings of a patient stay in the same set. Choices are made by cross-validation over the 4
+  patient folds of the 17 non-test patients; the final model is trained on all 17 and tested once.
 - **Class imbalance:** about 80% of candidates are real HFOs, so answering "HFO" every time already
   gives about 80% accuracy. Weighted losses or resampling, on the training set only.
 - **Metrics:** false-alarm rate (artefact accepted as HFO), miss rate (real HFO rejected), equal error

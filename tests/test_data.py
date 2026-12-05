@@ -6,10 +6,15 @@ from hfo import WINDOW_SAMPLES
 from hfo.data import (
     COLUMNS,
     DATA_DIR,
+    N_FOLDS,
+    SPLIT_COLUMNS,
+    get_split,
     load_ucla,
+    make_split,
     map_labels,
     patient_id,
     recording_group,
+    save_split,
 )
 
 PT1 = "Pt1_AR_original_mne_griddep_10min"
@@ -118,3 +123,87 @@ def test_real_data_counts():
     assert ((meta["label"] == 1) & (meta["spike"] == 1)).sum() == 15_292
     assert (meta.groupby("patient")["split"].nunique() == 1).all()
     assert np.isfinite(X).all()
+
+
+def fake_meta():
+    rng = np.random.default_rng(0)
+    recordings = [(f"Pt{i}_XX_bipolar_10min", "train") for i in range(10, 22)]
+    recordings += [(f"Pt{i}_XX_original_mne_griddep_10min", "train") for i in range(2, 5)]
+    recordings += [(f"sub-UCLA0{i}_ses-01_task-sleep_ieeg", "train") for i in range(2, 5)]
+    recordings += [(PT1, "test"), (UCLA01, "test"), (PT38, "test")]
+    rows = []
+    for rec, split in recordings:
+        labels = (rng.random(rng.integers(20, 80)) < 0.8).astype(int)
+        rows += [
+            {
+                "recording": rec,
+                "patient": patient_id(rec),
+                "group": recording_group(rec),
+                "split": split,
+                "label": y,
+            }
+            for y in labels
+        ]
+    return pd.DataFrame(rows)
+
+
+def test_split_keeps_patients_together():
+    split = make_split(fake_meta())
+    assert (split.groupby("patient")["set"].nunique() == 1).all()
+    assert (split.groupby("patient")["fold"].nunique(dropna=False) == 1).all()
+    for i in range(2, 5):
+        pair = [f"Pt{i}_XX_original_mne_griddep_10min", f"sub-UCLA0{i}_ses-01_task-sleep_ieeg"]
+        assert split.loc[pair, "patient"].nunique() == 1
+
+
+def test_split_keeps_official_test_set():
+    meta = fake_meta()
+    split = make_split(meta)
+    official = meta.groupby("recording")["split"].first()
+    assert list(split.columns) == SPLIT_COLUMNS
+    assert set(split.index) == set(official.index)
+    assert (split["set"] == "test").equals(official.reindex(split.index) == "test")
+    assert split.loc[split["set"] == "test", "fold"].isna().all()
+
+
+def test_folds_cover_train_patients():
+    split = make_split(fake_meta())
+    rest = split[split["set"] != "test"]
+    assert rest["fold"].notna().all()
+    assert sorted(rest["fold"].unique()) == list(range(N_FOLDS))
+    assert ((rest["set"] == "val") == (rest["fold"] == 0)).all()
+    assert set(split["set"]) == {"train", "val", "test"}
+
+
+def test_patient_in_both_official_splits():
+    meta = fake_meta()
+    meta.loc[meta["recording"] == UCLA01, "split"] = "train"
+    with pytest.raises(ValueError, match="UCLA01"):
+        make_split(meta)
+
+
+def test_save_and_get_split(tmp_path):
+    split = make_split(fake_meta())
+    save_split(split, tmp_path / "split.json")
+    pd.testing.assert_frame_equal(get_split(tmp_path / "split.json"), split)
+
+
+def test_committed_split_file():
+    split = get_split()
+    assert len(split) == 34
+    assert split["patient"].nunique() == 29
+    assert (split.groupby("patient")["set"].nunique() == 1).all()
+    assert (split["set"] == "test").sum() == 13
+    assert split.loc[split["set"] == "test", "fold"].isna().all()
+    rest = split[split["set"] != "test"]
+    assert sorted(rest["fold"].unique()) == list(range(N_FOLDS))
+    assert ((rest["set"] == "val") == (rest["fold"] == 0)).all()
+    assert set(rest.loc[rest["set"] == "val", "group"]) == {"bipolar", "griddep", "sleep"}
+
+
+@pytest.mark.skipif(not (DATA_DIR / "derivatives").exists(), reason="UCLA data not downloaded")
+def test_committed_split_matches_data():
+    _, meta = load_ucla()
+    split = get_split()
+    pd.testing.assert_frame_equal(make_split(meta), split)
+    assert (meta["split"] == "test").equals(meta["recording"].map(split["set"]) == "test")
