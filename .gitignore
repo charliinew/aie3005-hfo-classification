@@ -12,3 +12,11 @@ __pycache__/
 *.h5
 *.pkl
 .env
+*.parquet
+runs/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Course deliverables (report, poster, slides, AI usage log): handed in separately, not part of the code project
+deliverables/

@@ -3,8 +3,16 @@ Raw recordings are large and are not committed (see `.gitignore`).
 
 ## Main dataset: Omni-iEEG, HFO candidates
 - **Reference:** C. Duan, Y. Zhang et al., *Omni-iEEG*, ICLR 2026, arXiv:2602.16072
-- **Recordings (EDF):** https://huggingface.co/datasets/Dadaism6/Omni-iEEG-Raw-Event-EDF
-- **Annotations:** files provided by the authors (event start / end samples, channel, label)
+- **Labelled candidates (main path):** https://huggingface.co/datasets/Omni-iEEG/Omni-iEEG,
+  `derivatives/hfo_annotation/{train,test}/<edf_file>.parquet`, one file per recording, and
+  `derivatives/datasplit/final_split.csv` (patient-to-file mapping, official split).
+  Each row is one candidate: `hfo_waveforms` (2000 samples, **2 s resampled to 1 kHz** by the
+  authors), `artifact`, `spike`, `edf_file`, `detector`, `method`. About 350 MB for UCLA.
+  **Careful: `artifact = 1` means real HFO, `artifact = 0` means artefact.**
+- **Recordings (EDF, 2 kHz, optional):** https://huggingface.co/datasets/Dadaism6/Omni-iEEG-Raw-Event-EDF
+  (54 files, 8.5 GB; UCLA = `Pt*` and `sub-UCLA*`)
+- **Event-level annotations** (start / end samples, channel, label): files provided by the authors,
+  needed only for the 2 kHz EDF path (issue #4)
 - **Centre used:** UCLA only, so that all recordings come from the same machine
 - **Acquisition system:** _to confirm with the authors_
 - **Licence:** _to confirm with the authors_
@@ -44,7 +52,7 @@ patient stay in the same set.
 ```
 data/
   raw/
-    omni-ieeg/     # UCLA EDF recordings + annotation files
+    omni-ieeg/     # UCLA annotation parquet files, final_split.csv, optional EDF
     falach/        # optional, spike dataset
   processed/       # extracted windows, features, time-frequency images
 ```

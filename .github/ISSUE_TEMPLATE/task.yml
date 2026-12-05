@@ -1,0 +1,29 @@
+name: Task
+description: A piece of work for the project board
+projects: ["charliinew/1"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What this task gives the project, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we know it is finished.
+  - type: input
+    id: deps
+    attributes:
+      label: Depends on
+      description: Issue numbers, for example "#5, #7". Also add them as "blocked by" in the issue sidebar.
