@@ -69,8 +69,38 @@ For the optional extension: HFO with spike vs. HFO without spike.
 The authors' patient-to-file mapping is not public, but the electrode names give it: `Pt1` to `Pt5`
 use the electrode groups of `sub-UCLA01` to `sub-UCLA05` (for example `DIA`, `DSP`, `IT`, `ST` for
 `Pt2` and `sub-UCLA02`), and no other `Pt*` file shares an electrode name with a `sub-UCLA*` file.
-The official split already keeps each of these pairs on the same side. We use the official test set
-and take validation from train by patient (issue #7).
+The official split already keeps each of these pairs on the same side.
+
+The split is fixed in `splits/ucla_split.json` (one line per recording: `patient`, `group`, `set`,
+`fold`), made by `python scripts/make_split.py` (issue #7):
+- **Test:** the authors' official test set (13 recordings, 12 patients), so results compare with the
+  Omni-iEEG benchmark. It is larger than the 5 test patients of the proposal (40 % of candidates).
+- **Folds:** the 17 patients of the official train set are cut into 4 patient folds with
+  scikit-learn's `StratifiedGroupKFold`, stratified on montage group and label. Each montage group is
+  in every fold.
+- **Validation:** fold 0 (4 patients); folds 1 to 3 are the training set. Used for quick runs.
+- **Choices and final model:** choices (band, hyperparameters, number of epochs, threshold) are made
+  by cross-validation over the 4 folds, each fold in turn being the validation set, so that they rest
+  on the 17 patients and not only on the 4 of fold 0. The threshold comes from the out-of-fold
+  scores. The final model is then trained on the 17 patients (train and val) with these choices,
+  and evaluated once on the test set.
+
+```python
+from hfo.data import get_split, load_ucla
+
+X, meta = load_ucla()
+meta = meta.join(get_split()[["set", "fold"]], on="recording")
+X_train = X[meta["set"] == "train"]
+```
+
+| set | recordings | patients | candidates | artefacts | HFO ratio |
+|---|---|---|---|---|---|
+| train | 16 | 13 | 12,122 | 3,069 | 0.75 |
+| val | 5 | 4 | 4,413 | 621 | 0.86 |
+| test | 13 | 12 | 11,054 | 1,859 | 0.83 |
+
+The HFO ratio differs between folds (0.64 to 0.86) because patients differ: `Pt29` alone holds 954
+artefacts, a quarter of those in the official train set, and its fold (2) has the lowest ratio.
 
 ### First checks (before training, issue #6)
 The proposal planned checks on event start and end samples (357 events longer than 1 s, 4 positions
