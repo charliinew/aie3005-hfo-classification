@@ -41,8 +41,9 @@ X, meta = load_ucla()  # both official splits; load_ucla(split="train") for one
 # meta: one row per window: recording, patient, group, split, detector, method,
 #       artifact, spike, label (1 = real HFO, 0 = artefact), invalid
 ```
-The candidate sits at the centre of its window: over all windows, the strongest 80-450 Hz
-activity is a median of 7 ms from the centre (5 ms for HFOs, 75 ms for artefacts).
+The candidate sits at the centre of its window: the strongest 80-450 Hz activity is a median of
+3 ms (HFO with spike), 9 ms (HFO without spike) and 74 ms (artefact) from the centre (see
+`notebooks/01_data_audit.ipynb`).
 
 Content for UCLA, from the annotation files, before cleaning (checked against the downloaded
 files on 2 December 2026: identical):
@@ -74,10 +75,13 @@ and take validation from train by patient (issue #7).
 ### First checks (before training, issue #6)
 The proposal planned checks on event start and end samples (357 events longer than 1 s, 4 positions
 with contradictory duplicate labels). They need the event-level files (issue #4), so they are
-replaced by checks on the windows themselves:
-- [x] The candidate sits at the centre of its 2 s window (see Loading)
-- [ ] Duplicates: the same event found by several detectors, and contradictory labels between them
-- [ ] Flat, saturated or clipped windows
+replaced by checks on the windows themselves, in `notebooks/01_data_audit.ipynb` (figures in
+`docs/figures/audit_*.png`):
+- [x] The candidate sits at the centre of its 2 s window (see Loading); artefacts less than HFOs
+- [x] Duplicates: 1,732 windows are exact copies of another one (786 groups, mostly the same event
+  found by two detectors). Their labels agree in bipolar and griddep recordings, but disagree in 284
+  of the 348 groups of the sleep recordings, where all 745 MNI candidates are labelled HFO
+- [ ] Ask the authors about the labels of the sleep MNI candidates
 - [ ] Confirm the acquisition system and the data licence with the authors
 
 ## Optional second dataset: Falach et al., interictal spikes
