@@ -1,0 +1,5 @@
+name,start,end,artifact,spike,method,detector,freq,edf_file,dataset
+LB9-LB10,179435,179455,0,0,grid,ste,1000,sub-hupHUP134_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf,hup
+RD1-RD2,263579,263610,1,0,grid,ste,1000,sub-hupHUP134_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf,hup
+RD1-RD2,263621,263657,1,0,grid,ste,1000,sub-hupHUP134_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf,hup
+RD2-RD3,263594,263632,1,0,grid,ste,1000,sub-hupHUP134_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf,hup

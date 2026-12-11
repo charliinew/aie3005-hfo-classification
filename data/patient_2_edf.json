@@ -1,0 +1,154 @@
+{
+    "sub-openieegUCLA01": [
+        "sub-UCLA01_ses-01_task-sleep_ieeg.edf",
+        "Pt1_AR_original_mne_griddep_10min.edf"
+    ],
+    "sub-openieegUCLA03": [
+        "Pt3_KC_original_mne_griddep_10min.edf",
+        "sub-UCLA03_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-hupHUP130": [
+        "sub-hupHUP130_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA12": [
+        "sub-UCLA12_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA21": [
+        "sub-UCLA21_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA13": [
+        "sub-UCLA13_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA17": [
+        "sub-UCLA17_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA29": [
+        "Pt29_CK_bipolar_mne_10min.edf"
+    ],
+    "sub-openieegUCLA19": [
+        "sub-UCLA19_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-zurich10": [
+        "sub-zurich10_ses-01_run-01_ieeg.edf"
+    ],
+    "sub-hupHUP140": [
+        "sub-hupHUP140_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA08": [
+        "sub-UCLA08_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegDetroit004": [
+        "sub-openieegDetroit004_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-sourcesinkjh105": [
+        "sub-sourcesinkjh105_ses-extraoperative_task-interictalasleep_run-01_ieeg_bipolar_mne.edf"
+    ],
+    "sub-sourcesinkumf001": [
+        "sub-sourcesinkumf001_ses-extraoperative_task-interictalasleep_run-01_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA07": [
+        "sub-UCLA07_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA20": [
+        "sub-UCLA20_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA50": [
+        "Pt51_JP_bipolar_10min.edf"
+    ],
+    "sub-hupHUP134": [
+        "sub-hupHUP134_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA04": [
+        "Pt4_HS_original_mne_griddep_10min.edf",
+        "sub-UCLA04_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-zurich15": [
+        "sub-zurich15_ses-01_run-02_ieeg.edf"
+    ],
+    "sub-openieegUCLA32": [
+        "Pt32_GL_bipolar_mne_10min.edf"
+    ],
+    "sub-openieegUCLA46": [
+        "Pt47_BM_bipolar_10min.edf"
+    ],
+    "sub-openieegUCLA05": [
+        "sub-UCLA05_ses-01_task-sleep_ieeg.edf",
+        "Pt5_DL_original_mne_griddep_10min.edf"
+    ],
+    "sub-openieegUCLA09": [
+        "sub-UCLA09_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA02": [
+        "sub-UCLA02_ses-01_task-sleep_ieeg.edf",
+        "Pt2_AG_original_mne_griddep_10min.edf"
+    ],
+    "sub-sourcesinkPY18N013": [
+        "sub-sourcesinkPY18N013_ses-extraoperative_task-interictal_run-01_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA25": [
+        "Pt25_HV_bipolar_mne_10min.edf"
+    ],
+    "sub-openieegUCLA14": [
+        "sub-UCLA14_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-sourcesinkpt1": [
+        "sub-sourcesinkpt1_ses-extraoperative_task-interictalasleep_run-01_ieeg_bipolar_mne.edf"
+    ],
+    "sub-hupHUP146": [
+        "sub-hupHUP146_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegDetroit001": [
+        "sub-openieegDetroit001_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-zurich11": [
+        "sub-zurich11_ses-01_run-01_ieeg.edf"
+    ],
+    "sub-openieegDetroit002": [
+        "sub-openieegDetroit002_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-zurich14": [
+        "sub-zurich14_ses-01_run-01_ieeg.edf"
+    ],
+    "sub-openieegUCLA10": [
+        "sub-UCLA10_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegDetroit006": [
+        "sub-openieegDetroit006_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA49": [
+        "Pt50_KP_bipolar_10min.edf"
+    ],
+    "sub-openieegUCLA18": [
+        "Pt18_MS_bipolar_mne_10min.edf"
+    ],
+    "sub-hupHUP139": [
+        "sub-hupHUP139_ses-01_task-interictal_run-02_ieeg_bipolar_mne.edf"
+    ],
+    "sub-zurich12": [
+        "sub-zurich12_ses-01_run-01_ieeg.edf"
+    ],
+    "sub-openieegUCLA37": [
+        "Pt38_VC_bipolar_10min.edf"
+    ],
+    "sub-openieegUCLA15": [
+        "sub-UCLA15_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegUCLA11": [
+        "Pt11_MO_bipolar_mne_10min.edf"
+    ],
+    "sub-openieegUCLA44": [
+        "Pt45_PL_bipolar_10min.edf"
+    ],
+    "sub-openieegUCLA06": [
+        "sub-UCLA06_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-openieegDetroit005": [
+        "sub-openieegDetroit005_ses-01_task-sleep_ieeg.edf"
+    ],
+    "sub-sourcesinkNIH1": [
+        "sub-sourcesinkNIH1_ses-extraoperative_task-interictal_run-01_ieeg_bipolar_mne.edf"
+    ],
+    "sub-openieegUCLA16": [
+        "sub-UCLA16_ses-01_task-sleep_ieeg.edf"
+    ]
+}
