@@ -1,31 +1,76 @@
 # Cluster guide
 
-School of AI compute cluster, web platform (campus network only): http://10.27.126.1:30084/
+School of AI compute cluster, web platform (campus network or VPN only): http://10.27.126.1:30084/
 Login: CUHKSZ ID and password.
 
 The quota is in **compute hours per person** (about 200 to 300 h each). It is consumed while a
 development environment is running, even when it is idle. Our models are small: the whole project
 should need far less than that, as long as environments are released after use.
 
-Items marked _to check_ are verified in issue #2.
+Items marked _to check_ are still open in issue #2.
 
 ## First time
 1. **Storage.** Data management > Storage management > New storage. Wait until its status is Normal.
-   Persistent data must be saved on this storage disk, not on the system disk.
+   Inside the environment it is mounted at **`/ai/temp`** (network disk, shown as
+   `eds.com:/GPU/storage/pvc-...` by `df -h`). Keep the repository and the data there: the system
+   disk `/` is wiped at each release.
 2. **Development environment.** Development environment > New environment.
-   - Basic information: name and access password (root user, SSH access).
-   - Image: `pytorch-gpu` with **`cuda_13.2_26.05-py3`**. Do not use `1.13.1-cuda11.4-py38`: it is
-     too old for the RTX 5090 (Blackwell needs CUDA 12.8 or later and a recent PyTorch).
+   - Basic information: name and access password (root user, used for SSH).
+   - Image: `pytorch-gpu` with **`cuda_13.2_26.05-py3`** (Python 3.12).
+     **Do not use `1.13.1-cuda11.4-py38`**: its PyTorch sees the RTX 5090 but cannot compute on it
+     (`sm_120 is not compatible with the current PyTorch installation`, it stops at `sm_86`), and
+     newer PyTorch versions do not exist for its Python 3.8.
    - Resources: `1vGPU*5090` (shared GPU, about 8 GB of GPU memory, enough for our models) or
      `1*GPU*5090` (full GPU, 32 GB). 24 CPU cores and 32 GB RAM in both cases.
      _To check: whether both count the same against the quota._
    - Data storage: select the storage created above.
    - Billing: Post-paid. Then Create.
-3. When the status is Running, open **Mlab** (Jupyter). New > Terminal for a shell.
+3. When the status is Running, open **Mlab** (Jupyter). New > Terminal for a shell. The prompt starts
+   with `root@ai`: commands for the cluster go there, not in a terminal on your own computer.
+4. **Check the GPU** in that terminal:
+   ```bash
+   nvidia-smi
+   python -c "import torch; x = torch.randn(1000, 1000, device='cuda'); print(torch.__version__, torch.cuda.get_device_name(), (x @ x).sum().item())"
+   ```
+   The second command must print a number within a few seconds, without any `sm_120` warning.
+   `nvidia-smi` lists all 8 RTX 5090 of the node, several of them used by other people.
+   _To check: which GPU is ours with `1vGPU`._
+5. **Repository and data**, once, on the storage:
+   ```bash
+   cd /ai/temp
+   git clone https://github.com/charliinew/aie3005-hfo-classification.git
+   cd aie3005-hfo-classification
+   pip install -e .            # keeps the image's CUDA torch
+   HF_ENDPOINT=https://hf-mirror.com python scripts/download_data.py
+   python scripts/download_data.py --check
+   ```
+   GitHub is reachable from the cluster, but Hugging Face is not
+   (`httpx.ConnectError: [Errno 99] Cannot assign requested address`): the `HF_ENDPOINT` mirror is
+   needed. `--check` must show 34 recordings and 27,589 candidates.
+
+## SSH access (optional)
+Mlab is enough for most work. For SSH from your own computer:
+1. On the environment page, open a port: name of your choice, **internal port `2222`**. The platform
+   gives the external port (for example `31081`). It changes if the environment is recreated.
+2. In the Mlab terminal, start the SSH server (again after each release):
+   ```bash
+   ssh-keygen -A          # host keys, missing in the image
+   mkdir -p /run/sshd
+   /usr/sbin/sshd -p 2222
+   ps aux | grep sshd     # must show "sshd -p 2222"
+   ```
+   If the root password is unknown, set one with `passwd`.
+3. From your own computer:
+   ```bash
+   ssh -p <external port> root@10.27.126.1
+   ```
+   `Connection refused` means that the server is not running on port 2222 (step 2), or that the
+   environment is on another address: look for an IP next to the port on the environment page.
+   _To check: SSH login end to end, and which address to use._
 
 ## Every session
 ```bash
-cd <storage mount>/aie3005-hfo-classification   # to check: mount path
+cd /ai/temp/aie3005-hfo-classification
 git pull
 pip install -e .            # keeps the image's CUDA torch
 nvidia-smi
@@ -33,13 +78,15 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 # long runs: survive closing the browser
 tmux new -s run              # or: nohup ... > runs/log.txt 2>&1 &
 ```
+_To check: that a process started with `tmux` or `nohup` survives closing the browser._
+
 When the runs are done: **More > Release (回收)** on the environment, so it stops using the quota.
+After a release, the SSH server has to be started again. _To check: that the files on `/ai/temp`
+stay after a release._
 
 ## Open questions (issue #2)
-- Internet access from the environment (`pip install`, Hugging Face download). If none: copy data
-  with scp to the storage (scp user `root`) or with the Jupyter upload button.
-- Storage mount path inside the environment.
 - Where the remaining quota is shown.
+- `1vGPU` vs `1*GPU`: quota cost, and which GPU is ours.
 - Saving a custom image (Build image, 制作镜像) after installing our dependencies, to avoid
   reinstalling them each session.
 
