@@ -23,11 +23,6 @@ def sine(f, amp=1.0):
 
 
 def gain(band, f, notch=True):
-    """Amplitude at frequency f after the zero-phase cascade, measured on the central 1 s.
-
-    Projection on f only, so that a slow edge transient of the 1 Hz high-pass (broad band) is not
-    counted as a gain at f.
-    """
     y = crop_center(sig.sosfiltfilt(filter_sos(band, notch=notch), sine(f)))
     t = crop_center(T)
     return 2 * np.abs(np.mean(y * np.exp(-2j * np.pi * f * t)))
@@ -55,6 +50,12 @@ def test_notch_removes_mains_harmonics(band, f):
     assert gain(band, f, notch=False) > 0.9
 
 
+@pytest.mark.parametrize("f", [10, 40, 250])
+def test_broad_band_has_no_edge_transient(f):
+    y = preprocess(sine(f), "broad")
+    assert np.std(y - zscore(crop_center(sine(f)))) < 0.05
+
+
 def test_above_upper_edge_attenuated():
     assert gain("hfo", 490) < 0.5
 
@@ -72,7 +73,6 @@ def test_preprocess_shapes_and_normalisation():
 
 
 def test_preprocess_keeps_central_event():
-    # 200 Hz burst at the centre of a slow background: kept after the HFO filter
     burst = np.exp(-(((T - 1.0) / 0.01) ** 2)) * sine(200)
     x = burst + sine(5, amp=20)
     y = preprocess(x, "hfo")
