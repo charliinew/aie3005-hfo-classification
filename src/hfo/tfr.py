@@ -22,6 +22,7 @@ CWT_F_MIN = 10
 N_CYCLES = 6
 POOL = 8
 CHUNK = 256
+FLOOR_DB = -60
 
 
 # from H05 stft
@@ -90,6 +91,13 @@ def transform(X: np.ndarray, kind: str, band: str, fs: int = FS) -> tuple[np.nda
     if kind == "cwt":
         return scalogram(X, band, fs)
     raise ValueError(f"kind must be one of {KINDS}, not {kind!r}")
+
+
+def normalise_images(S: np.ndarray, floor_db: float = FLOOR_DB) -> np.ndarray:
+    S = np.maximum(S.astype(np.float32), floor_db)
+    mean = S.mean(axis=(-2, -1), keepdims=True)
+    std = S.std(axis=(-2, -1), keepdims=True)
+    return (S - mean) / np.where(std > 0, std, 1)
 
 
 def save_tfr(S: np.ndarray, freqs: np.ndarray, kind: str, band: str, out_dir=PROCESSED_DIR):

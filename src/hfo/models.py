@@ -57,7 +57,37 @@ class CNN1D(nn.Module):
         return self.head(z).squeeze(-1), z
 
 
-MODELS = {"small_cnn1d": SmallCNN1D, "cnn1d": CNN1D}
+class CNN2D(nn.Module):
+    def __init__(
+        self,
+        channels: tuple[int, ...] = (16, 32, 64),
+        kernel_size: int = 3,
+        embedding: int = 32,
+        dropout: float = 0.3,
+    ):
+        super().__init__()
+        blocks, c_in = [], 1
+        for c_out in channels:
+            blocks += [
+                nn.Conv2d(c_in, c_out, kernel_size, padding=kernel_size // 2),
+                nn.BatchNorm2d(c_out),
+                nn.ReLU(),
+                nn.MaxPool2d(2),
+            ]
+            c_in = c_out
+        self.features = nn.Sequential(*blocks)
+        self.embedding = nn.Sequential(nn.Linear(c_in, embedding), nn.ReLU())
+        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(embedding, 1))
+
+    def embed(self, x):
+        return self.embedding(self.features(x).mean(dim=(-2, -1)))
+
+    def forward(self, x):
+        z = self.embed(x)
+        return self.head(z).squeeze(-1), z
+
+
+MODELS = {"small_cnn1d": SmallCNN1D, "cnn1d": CNN1D, "cnn2d": CNN2D}
 
 
 def build_model(name: str, **kwargs) -> nn.Module:
