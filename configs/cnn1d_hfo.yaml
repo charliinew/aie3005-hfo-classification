@@ -1,0 +1,15 @@
+name: cnn1d_hfo
+model: cnn1d
+model_args:
+  channels: [16, 32, 64, 64]
+  first_kernel: 31
+  kernel_size: 7
+  embedding: 32
+  dropout: 0.3
+band: hfo
+epochs: 40
+batch_size: 64
+lr: 0.001
+patience: 6
+max_shift: 0
+seed: 0

@@ -204,11 +204,33 @@ def run(
     return out
 
 
+def cv(cfg: dict, subset: float = 1.0, out_dir=RUNS_DIR, processed_dir=PROCESSED_DIR) -> Path:
+    out = Path(out_dir) / f"{cfg['name']}_cv_{datetime.now():%Y%m%d-%H%M%S}"
+    folds = sorted(int(k) for k in get_split()["fold"].dropna().unique())
+    runs = [run(cfg, k, subset, out_dir=out, processed_dir=processed_dir) for k in folds]
+    fold_summaries = [json.loads((r / "metrics.json").read_text()) for r in runs]
+    oof = pd.concat(pd.read_csv(r / "scores_val.csv") for r in runs)
+    threshold = choose_threshold(oof["label"], oof["score"])
+    epochs = int(np.median([s["best_epoch"] for s in fold_summaries]))
+    final = run({**cfg, "epochs": epochs}, None, subset, threshold, out, processed_dir)
+    summary = {
+        "folds": {k: s["metrics"]["auc"] for k, s in zip(folds, fold_summaries, strict=True)},
+        "oof_auc": auc(oof["label"], oof["score"]),
+        "threshold": threshold,
+        "final_epochs": epochs,
+        "test": json.loads((final / "metrics.json").read_text())["metrics"],
+    }
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
+    oof.to_csv(out / "scores_oof.csv", index=False)
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--final", action="store_true")
+    parser.add_argument("--cv", action="store_true")
     parser.add_argument("--subset", type=float, default=1.0)
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--out-dir", type=Path, default=RUNS_DIR)
@@ -216,6 +238,17 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    if args.cv:
+        out = cv(cfg, args.subset, args.out_dir, args.processed_dir)
+        summary = json.loads((out / "summary.json").read_text())
+        t = summary["test"]
+        folds = ", ".join(f"{a:.3f}" for a in summary["folds"].values())
+        print(
+            f"{out.name}: fold AUC {folds}, out-of-fold AUC {summary['oof_auc']:.3f}, "
+            f"{summary['final_epochs']} epochs; test AUC {t['auc']:.3f}, EER {t['eer']:.3f}, "
+            f"FAR {t['far']:.3f}, miss {t['miss_rate']:.3f}"
+        )
+        return
     fold = None if args.final else args.fold
     out = run(cfg, fold, args.subset, args.threshold, args.out_dir, args.processed_dir)
     summary = json.loads((out / "metrics.json").read_text())

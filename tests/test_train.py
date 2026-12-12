@@ -9,7 +9,7 @@ import yaml
 from hfo.data import get_split
 from hfo.models import build_model
 from hfo.preprocess import CROP_SAMPLES, save_processed
-from hfo.train import DEFAULTS, load_config, run, split_sets, subset_mask
+from hfo.train import DEFAULTS, cv, load_config, run, split_sets, subset_mask
 
 
 @pytest.fixture
@@ -93,3 +93,24 @@ def test_final_run_evaluates_on_test(processed_dir, tmp_path):
     assert summary["eval_set"] == "test"
     assert summary["threshold_source"] == "given"
     assert len(pd.read_csv(out / "history.csv")) == 2
+
+
+def test_cnn1d_embed_matches_forward():
+    net = build_model("cnn1d", channels=[4, 8], embedding=6).eval()
+    x = torch.randn(3, 1, CROP_SAMPLES)
+    logits, z = net(x)
+    assert logits.shape == (3,)
+    assert z.shape == (3, 6)
+    assert torch.allclose(net.embed(x), z)
+
+
+def test_cv_uses_out_of_fold_threshold(processed_dir, tmp_path):
+    out = cv(small_cfg(epochs=3), out_dir=tmp_path, processed_dir=processed_dir)
+    summary = json.loads((out / "summary.json").read_text())
+    assert sorted(summary["folds"]) == ["0", "1", "2", "3"]
+    assert 1 <= summary["final_epochs"] <= 3
+    oof = pd.read_csv(out / "scores_oof.csv")
+    assert len(oof) == (get_split()["set"] != "test").sum() * 12
+    final = json.loads(next(out.glob("*_final_*/metrics.json")).read_text())
+    assert final["threshold_source"] == "given"
+    assert final["metrics"]["threshold"] == pytest.approx(summary["threshold"])
