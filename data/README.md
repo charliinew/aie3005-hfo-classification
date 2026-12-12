@@ -114,6 +114,61 @@ replaced by checks on the windows themselves, in `notebooks/01_data_audit.ipynb`
 - [ ] Ask the authors about the labels of the sleep MNI candidates
 - [ ] Confirm the acquisition system and the data licence with the authors
 
+## Cleaning
+`hfo.data.clean(X, meta)` removes the windows whose labels are not reliable (see
+`notebooks/01_data_audit.ipynb`, issue #6):
+- the 745 MNI candidates of the sleep recordings: all labelled HFO, while STE labels the same
+  windows as artefacts in 89 % of cases. They come from an older annotation
+  (`data/csv/hiroki_old_annotation.csv`);
+- then, among windows that are exact copies of each other (same event found by two detectors), the
+  groups whose labels still disagree;
+- and the extra copies, so that each event is kept once.
+
+1,348 windows removed (4.9 %), 26,241 kept, of which 5,288 artefacts. The split does not change:
+it is made per recording.
+
+## Pre-processing
+`python -m hfo.preprocess --band hfo` (and `--band broad`) loads and cleans the windows, filters
+them, and writes `data/processed/X_<band>.npy` (26,241 x 1000, float32, about 100 MB) and
+`data/processed/meta.parquet` (same rows). `--plot` draws the filter responses in
+`docs/figures/filters_response.png`. Steps, per window (issue #8):
+1. Notch at 180, 300 and 420 Hz (Q = 30): 60 Hz is already removed by the authors and the even
+   harmonics are absent, but these three remain.
+2. Butterworth band-pass, order 6: **hfo** 80-450 Hz or **broad** 4-450 Hz. Both filters are
+   zero-phase (`sosfiltfilt`), and the upper edge stays below the 500 Hz Nyquist frequency. The
+   broad band starts at 4 Hz, not 1 Hz: a 1 Hz filter rings for longer than the 0.5 s margin and
+   adds up to 25 % of error in the kept second, against less than 1 % at 4 Hz.
+3. Crop the central 1 s, after filtering, so that edge effects stay out.
+4. Z-score each window on its own (no statistic shared between windows, so none from the test set).
+
+```python
+from hfo.data import get_split
+from hfo.preprocess import load_processed
+
+X, meta = load_processed("hfo")
+meta = meta.join(get_split()[["set", "fold"]], on="recording")
+```
+
+## Time-frequency representations
+`python -m hfo.tfr --plot` turns the pre-processed windows of both bands into images for the CNN 2D
+(issue #14) and writes `data/processed/{stft,cwt}_{hfo,broad}.npy` (float16, about 200 MB each) and
+`{stft,cwt}_{band}.json` (frequency axis); rows follow `meta.parquet`. About 20 s for the four.
+- **Spectrogram (`stft`):** Hann window of 64 ms, hop 8 ms, log power in dB; 29 frequencies (0 to
+  437.5 Hz, 15.6 Hz apart) x 126 frames. 64 ms holds several cycles of an 80 Hz oscillation and is
+  about the length of an HFO, so the time and frequency resolutions are both usable; 32 ms would
+  give 31 Hz bins, 128 ms would smear the events in time.
+- **Scalogram (`cwt`):** complex Morlet wavelets of 6 cycles at 32 log-spaced frequencies over the
+  band (80-450 Hz for `hfo`, 10-450 Hz for `broad`: below 10 Hz the wavelet is longer than the
+  window), power averaged over 8 ms; 32 x 125. Short wavelets at high frequency, long ones at low
+  frequency, where the STFT uses one window for all.
+- Example per class: `docs/figures/tfr_examples.png`.
+
+```python
+from hfo.tfr import load_tfr
+
+S, meta, freqs = load_tfr("cwt", "hfo")  # (26241, 32, 125)
+```
+
 ## Optional second dataset: Falach et al., interictal spikes
 - **Reference:** R. Falach et al., Scientific Data 11, 1354, 2024, doi.org/10.1038/s41597-024-04187-y
 - **Data:** https://github.com/nemarDatasets/nm000360

@@ -8,6 +8,7 @@ from hfo.data import (
     DATA_DIR,
     N_FOLDS,
     SPLIT_COLUMNS,
+    clean,
     get_split,
     load_ucla,
     make_split,
@@ -207,3 +208,27 @@ def test_committed_split_matches_data():
     split = get_split()
     pd.testing.assert_frame_equal(make_split(meta), split)
     assert (meta["split"] == "test").equals(meta["recording"].map(split["set"]) == "test")
+
+
+def test_clean():
+    X = np.array([[0.0], [0.0], [1.0], [1.0], [2.0], [2.0], [3.0], [3.0]], dtype=np.float32)
+    meta = pd.DataFrame(
+        {
+            "group": [
+                "sleep",
+                "sleep",
+                "bipolar",
+                "bipolar",
+                "bipolar",
+                "bipolar",
+                "sleep",
+                "sleep",
+            ],
+            "detector": ["mni", "ste", "ste", "hil", "ste", "mni", "ste", "ste"],
+            "label": [1, 0, 1, 1, 1, 0, 1, 1],
+        }
+    )
+    Xc, mc = clean(X, meta)
+    assert Xc[:, 0].tolist() == [0.0, 1.0, 3.0]
+    assert mc["detector"].tolist() == ["ste", "ste", "ste"]
+    assert len(mc) == len(Xc)
