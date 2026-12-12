@@ -17,10 +17,12 @@ from hfo.data import ROOT, get_split
 from hfo.evaluate import auc, choose_threshold, report
 from hfo.models import build_model
 from hfo.preprocess import PROCESSED_DIR, load_processed
+from hfo.tfr import KINDS, load_tfr, normalise_images
 
 RUNS_DIR = ROOT / "runs"
 DEFAULTS = {
     "model": "small_cnn1d",
+    "input": "wave",
     "model_args": {},
     "band": "hfo",
     "epochs": 30,
@@ -147,6 +149,15 @@ def plot_curves(history: pd.DataFrame, path) -> None:
     plt.close(fig)
 
 
+def load_input(cfg: dict, processed_dir=PROCESSED_DIR) -> tuple[np.ndarray, pd.DataFrame]:
+    if cfg["input"] == "wave":
+        return load_processed(cfg["band"], processed_dir)
+    if cfg["input"] in KINDS:
+        S, meta, _ = load_tfr(cfg["input"], cfg["band"], processed_dir)
+        return normalise_images(S), meta
+    raise ValueError(f"input must be 'wave' or one of {KINDS}, not {cfg['input']!r}")
+
+
 def run(
     cfg: dict,
     fold: int | None = 0,
@@ -155,7 +166,7 @@ def run(
     out_dir=RUNS_DIR,
     processed_dir=PROCESSED_DIR,
 ) -> Path:
-    X, meta = load_processed(cfg["band"], processed_dir)
+    X, meta = load_input(cfg, processed_dir)
     meta = meta.join(get_split()[["set", "fold"]], on="recording")
     keep = subset_mask(meta, subset, cfg["seed"])
     X, meta = X[keep], meta[keep].reset_index(drop=True)

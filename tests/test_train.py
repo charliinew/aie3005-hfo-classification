@@ -9,7 +9,8 @@ import yaml
 from hfo.data import get_split
 from hfo.models import build_model
 from hfo.preprocess import CROP_SAMPLES, save_processed
-from hfo.train import DEFAULTS, cv, load_config, run, split_sets, subset_mask
+from hfo.tfr import normalise_images, save_tfr, spectrogram
+from hfo.train import DEFAULTS, cv, load_config, load_input, run, split_sets, subset_mask
 
 
 @pytest.fixture
@@ -114,3 +115,36 @@ def test_cv_uses_out_of_fold_threshold(processed_dir, tmp_path):
     final = json.loads(next(out.glob("*_final_*/metrics.json")).read_text())
     assert final["threshold_source"] == "given"
     assert final["metrics"]["threshold"] == pytest.approx(summary["threshold"])
+
+
+def test_cnn2d_embed_matches_forward():
+    net = build_model("cnn2d", channels=[4, 8], embedding=6).eval()
+    x = torch.randn(3, 1, 29, 126)
+    logits, z = net(x)
+    assert logits.shape == (3,)
+    assert z.shape == (3, 6)
+    assert torch.allclose(net.embed(x), z)
+
+
+def test_normalise_images_floor_and_scale():
+    S = np.array([[[-100.0, -20.0], [0.0, 10.0]]])
+    Z = normalise_images(S)
+    assert Z.dtype == np.float32
+    assert Z.mean() == pytest.approx(0, abs=1e-6)
+    assert Z.std() == pytest.approx(1, abs=1e-6)
+    assert np.allclose(normalise_images(np.full((1, 2, 2), -100.0)), 0)
+
+
+def test_image_input_trains(processed_dir, tmp_path):
+    from hfo.preprocess import load_processed
+
+    X, _ = load_processed("hfo", processed_dir)
+    freqs, S = spectrogram(X)
+    save_tfr(S, freqs, "stft", "hfo", processed_dir)
+    cfg = small_cfg(model="cnn2d", input="stft", model_args={"channels": [4, 8]})
+    images, meta = load_input(cfg, processed_dir)
+    assert images.shape == (len(meta), *S.shape[1:])
+    out = run(cfg, 0, out_dir=tmp_path, processed_dir=processed_dir)
+    assert json.loads((out / "metrics.json").read_text())["metrics"]["auc"] > 0.8
+    with pytest.raises(ValueError):
+        load_input({**cfg, "input": "image"}, processed_dir)
