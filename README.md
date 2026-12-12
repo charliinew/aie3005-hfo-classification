@@ -53,10 +53,11 @@ Optional second dataset, for spikes only: Falach et al. [3], used as a separate 
 with the HFO data. Download notes and first checks are in [`data/README.md`](data/README.md).
 
 ## Method
-- **Pre-processing:** notch filtering of the 60 Hz mains frequency and its harmonics, band-pass
-  filtering, normalisation, and a 1 s window centred on each candidate.
-- **Filtering study:** HFO band (80-500 Hz) versus a broader band (1-500 Hz) that keeps the slower
-  spike waveform.
+- **Cleaning:** windows with unreliable labels are removed (1,348 of 27,589, see `data/README.md`).
+- **Pre-processing:** notch filtering at 180, 300 and 420 Hz (60 Hz is already removed in the data),
+  zero-phase band-pass filtering, a 1 s window centred on each candidate, per-window z-score.
+- **Filtering study:** HFO band (80-450 Hz) versus a broader band (4-450 Hz) that keeps the slower
+  spike waveform. The data are at 1 kHz, so bands stop below the 500 Hz Nyquist frequency.
 
 ## Evaluation
 - **Splits by patient:** the authors' official test set (12 patients), 4 patients for validation and
