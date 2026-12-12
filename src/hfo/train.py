@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import yaml
+from torch import nn
+
+from hfo.data import ROOT, get_split
+from hfo.evaluate import auc, choose_threshold, report
+from hfo.models import build_model
+from hfo.preprocess import PROCESSED_DIR, load_processed
+
+RUNS_DIR = ROOT / "runs"
+DEFAULTS = {
+    "model": "small_cnn1d",
+    "model_args": {},
+    "band": "hfo",
+    "epochs": 30,
+    "batch_size": 64,
+    "lr": 1e-3,
+    "patience": 5,
+    "max_shift": 0,
+    "seed": 0,
+}
+
+
+def load_config(path) -> dict:
+    cfg = {**DEFAULTS, **(yaml.safe_load(Path(path).read_text()) or {})}
+    cfg.setdefault("name", Path(path).stem)
+    return cfg
+
+
+def pick_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def subset_mask(meta: pd.DataFrame, fraction: float, seed: int = 0) -> np.ndarray:
+    keep = np.zeros(len(meta), dtype=bool)
+    if fraction >= 1:
+        keep[:] = True
+        return keep
+    rng = np.random.default_rng(seed)
+    for idx in meta.groupby(["set", "label"]).indices.values():
+        n = max(1, round(len(idx) * fraction))
+        keep[rng.choice(idx, n, replace=False)] = True
+    return keep
+
+
+def split_sets(meta: pd.DataFrame, fold: int | None) -> dict[str, np.ndarray]:
+    dev = (meta["set"] != "test").to_numpy()
+    if fold is None:
+        return {"train": dev, "test": ~dev}
+    held = (meta["fold"] == fold).fillna(False).to_numpy(dtype=bool)
+    return {"train": dev & ~held, "val": held}
+
+
+def predict(net: nn.Module, X: torch.Tensor, device, batch_size: int = 512) -> torch.Tensor:
+    net.eval()
+    with torch.no_grad():
+        return torch.cat(
+            [net(X[i : i + batch_size].to(device))[0].cpu() for i in range(0, len(X), batch_size)]
+        )
+
+
+def train(cfg: dict, X: np.ndarray, y: np.ndarray, sets: dict, device) -> tuple:
+    torch.manual_seed(cfg["seed"])
+    rng = np.random.default_rng(cfg["seed"])
+    T = torch.from_numpy(X[:, None].astype(np.float32))
+    Y = torch.from_numpy(y.astype(np.float32))
+    tr = torch.from_numpy(np.flatnonzero(sets["train"]))
+    val = sets.get("val")
+    n_hfo = int(y[sets["train"]].sum())
+    pos_weight = (len(tr) - n_hfo) / max(n_hfo, 1)
+    loss_fn = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(pos_weight, device=device))
+    net = build_model(cfg["model"], **cfg["model_args"]).to(device)
+    opt = torch.optim.Adam(net.parameters(), lr=cfg["lr"])
+
+    history, best = [], {"auc": -np.inf, "epoch": 0, "state": None}
+    for epoch in range(1, cfg["epochs"] + 1):
+        net.train()
+        total = 0.0
+        perm = tr[torch.randperm(len(tr))]
+        for i in range(0, len(perm), cfg["batch_size"]):
+            ix = perm[i : i + cfg["batch_size"]]
+            batch = T[ix]
+            if cfg["max_shift"]:
+                shift = int(rng.integers(-cfg["max_shift"], cfg["max_shift"] + 1))
+                batch = torch.roll(batch, shifts=shift, dims=-1)
+            logits, _ = net(batch.to(device))
+            loss = loss_fn(logits, Y[ix].to(device))
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item() * len(ix)
+        row = {"epoch": epoch, "train_loss": total / len(perm)}
+        if val is not None:
+            logits = predict(net, T[val], device)
+            row["val_loss"] = loss_fn(logits.to(device), Y[val].to(device)).item()
+            row["val_auc"] = auc(y[val], logits.numpy())
+            if row["val_auc"] > best["auc"]:
+                best = {
+                    "auc": row["val_auc"],
+                    "epoch": epoch,
+                    "state": copy.deepcopy(net.state_dict()),
+                }
+            elif epoch - best["epoch"] >= cfg["patience"]:
+                history.append(row)
+                break
+        history.append(row)
+    if best["state"] is not None:
+        net.load_state_dict(best["state"])
+    best_epoch = best["epoch"] or len(history)
+    return net, pd.DataFrame(history), best_epoch
+
+
+def plot_curves(history: pd.DataFrame, path) -> None:
+    import matplotlib.pyplot as plt
+
+    has_val = "val_auc" in history
+    fig, axes = plt.subplots(
+        1, 2 if has_val else 1, figsize=(8 if has_val else 4, 3), squeeze=False
+    )
+    ax = axes[0, 0]
+    ax.plot(history["epoch"], history["train_loss"], color="#257de0", label="train")
+    if has_val:
+        ax.plot(history["epoch"], history["val_loss"], color="#f47230", label="validation")
+        axes[0, 1].plot(history["epoch"], history["val_auc"], color="#f47230")
+        axes[0, 1].set_xlabel("epoch")
+        axes[0, 1].set_ylabel("validation AUC")
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("weighted BCE loss")
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def run(
+    cfg: dict,
+    fold: int | None = 0,
+    subset: float = 1.0,
+    threshold: float | None = None,
+    out_dir=RUNS_DIR,
+    processed_dir=PROCESSED_DIR,
+) -> Path:
+    X, meta = load_processed(cfg["band"], processed_dir)
+    meta = meta.join(get_split()[["set", "fold"]], on="recording")
+    keep = subset_mask(meta, subset, cfg["seed"])
+    X, meta = X[keep], meta[keep].reset_index(drop=True)
+    y = meta["label"].to_numpy()
+    sets = split_sets(meta, fold)
+    device = pick_device()
+
+    start = time.time()
+    net, history, best_epoch = train(cfg, X, y, sets, device)
+    wall_time = time.time() - start
+
+    name = "final" if fold is None else f"fold{fold}"
+    out = Path(out_dir) / f"{cfg['name']}_{name}_{datetime.now():%Y%m%d-%H%M%S}"
+    out.mkdir(parents=True, exist_ok=True)
+
+    eval_set = "test" if fold is None else "val"
+    m = sets[eval_set]
+    T = torch.from_numpy(X[m][:, None].astype(np.float32))
+    scores = torch.sigmoid(predict(net, T, device)).numpy()
+    if threshold is not None:
+        source = "given"
+    elif fold is None:
+        threshold, source = 0.5, "default 0.5, pass the threshold from the CV folds"
+    else:
+        threshold, source = choose_threshold(y[m], scores), "EER on this validation fold"
+    overall, per_patient = report(y[m], scores, meta.loc[m, "patient"], threshold)
+
+    run_cfg = {**cfg, "fold": fold, "subset": subset, "device": str(device)}
+    (out / "config.yaml").write_text(yaml.safe_dump(run_cfg, sort_keys=False))
+    history.to_csv(out / "history.csv", index=False)
+    per_patient.to_csv(out / "per_patient.csv")
+    meta.loc[m, ["recording", "patient", "label"]].assign(score=scores).to_csv(
+        out / f"scores_{eval_set}.csv", index=False
+    )
+    summary = {
+        "eval_set": eval_set,
+        "n_train": int(sets["train"].sum()),
+        "best_epoch": int(best_epoch),
+        "wall_time_s": round(wall_time, 1),
+        "threshold_source": source,
+        "metrics": overall,
+    }
+    (out / "metrics.json").write_text(json.dumps(summary, indent=2))
+    torch.save(net.state_dict(), out / "best.pt")
+    plot_curves(history, out / "curves.png")
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--fold", type=int, default=0)
+    parser.add_argument("--final", action="store_true")
+    parser.add_argument("--subset", type=float, default=1.0)
+    parser.add_argument("--threshold", type=float)
+    parser.add_argument("--out-dir", type=Path, default=RUNS_DIR)
+    parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    fold = None if args.final else args.fold
+    out = run(cfg, fold, args.subset, args.threshold, args.out_dir, args.processed_dir)
+    summary = json.loads((out / "metrics.json").read_text())
+    m = summary["metrics"]
+    print(
+        f"{out.name}: {summary['eval_set']} AUC {m['auc']:.3f}, EER {m['eer']:.3f}, "
+        f"best epoch {summary['best_epoch']}, {summary['wall_time_s']} s"
+    )
+
+
+if __name__ == "__main__":
+    main()
