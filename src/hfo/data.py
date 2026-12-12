@@ -149,3 +149,13 @@ def get_split(path: str | Path = SPLIT_FILE) -> pd.DataFrame:
     split = pd.DataFrame(json.loads(Path(path).read_text()))
     split["fold"] = split["fold"].astype("Int64")
     return split.set_index("recording")[SPLIT_COLUMNS]
+
+
+def clean(X: np.ndarray, meta: pd.DataFrame) -> tuple[np.ndarray, pd.DataFrame]:
+    key = pd.Series([hash(w.tobytes()) for w in X], index=meta.index)
+    rest = ~((meta["group"] == "sleep") & (meta["detector"] == "mni"))
+    labels = meta["label"][rest].groupby(key[rest]).nunique()
+    contradictory = key.map(labels).gt(1)
+    first = ~key[rest].duplicated().reindex(meta.index, fill_value=True)
+    keep = (rest & ~contradictory & first).to_numpy()
+    return X[keep], meta[keep].reset_index(drop=True)
