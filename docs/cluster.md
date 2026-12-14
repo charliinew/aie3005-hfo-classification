@@ -90,6 +90,35 @@ stay after a release._
 - Saving a custom image (Build image, 制作镜像) after installing our dependencies, to avoid
   reinstalling them each session.
 
+## Experiment queue
+Runs a list of configs one after another in the background (`nohup`), so the queue survives closing
+the browser. Each config is passed to `python -m hfo.train` with the options after `--` (default
+`--cv`); the log goes to `runs/queue_<time>.log`.
+```bash
+scripts/run_experiments.sh configs/cnn1d_hfo.yaml configs/cnn2d_cwt_hfo.yaml -- --cv --seeds 0 1 2 --resume
+tail -f runs/queue_*.log
+python -m hfo.aggregate runs/          # runs/results.csv + hours per device + best configs
+```
+`--resume` skips the seeds already done for a config, so a stopped queue can be started again with
+the same command. A failed config is marked `FAILED` in the log and the queue goes on.
+
+### Hyperparameter search (issue #19)
+Grid lr {3e-4, 1e-3, 3e-3} x dropout {0.1, 0.3, 0.5} x width {0.5, 1, 2} (channels multiplied by
+the width), CNN 1D and CNN 2D CWT on the HFO band, 3 seeds: 54 configs, 162 `--cv` runs.
+```bash
+cd /ai/temp/aie3005-hfo-classification && git pull && pip install -e .
+python -m hfo.preprocess --band hfo                 # once, if data/processed/ is missing
+python -m hfo.tfr --band hfo --kind cwt
+python scripts/make_grid.py configs/cnn1d_hfo.yaml configs/cnn2d_cwt_hfo.yaml   # configs/grid/
+scripts/run_experiments.sh configs/grid/*.yaml -- --cv --seeds 0 1 2 --resume
+```
+On the Mac (MPS) one `--cv` run takes about 1 min (CNN 1D) and 2 min (CNN 2D CWT) at width 1.
+The choice is made on the out-of-fold AUC (mean over seeds), never on the test metrics.
+
+When the queue is done: `python -m hfo.aggregate runs/`, add a line below with the hours it prints,
+copy back `runs/results.csv` and the `*_cv_*` folders (without `best.pt` if space is short), then
+**release the environment**.
+
 ## GPU time log
 | Date | Who | Runs | GPU hours |
 |---|---|---|---|

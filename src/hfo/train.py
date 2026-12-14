@@ -201,6 +201,12 @@ def run(
     meta.loc[m, ["recording", "patient", "label"]].assign(score=scores).to_csv(
         out / f"scores_{eval_set}.csv", index=False
     )
+    if fold is not None:
+        test = (meta["set"] == "test").to_numpy()
+        T = torch.from_numpy(X[test][:, None].astype(np.float32))
+        meta.loc[test, ["recording", "patient", "label"]].assign(
+            score=torch.sigmoid(predict(net, T, device)).numpy()
+        ).to_csv(out / "scores_test.csv", index=False)
     summary = {
         "eval_set": eval_set,
         "n_train": int(sets["train"].sum()),
@@ -224,16 +230,34 @@ def cv(cfg: dict, subset: float = 1.0, out_dir=RUNS_DIR, processed_dir=PROCESSED
     threshold = choose_threshold(oof["label"], oof["score"])
     epochs = int(np.median([s["best_epoch"] for s in fold_summaries]))
     final = run({**cfg, "epochs": epochs}, None, subset, threshold, out, processed_dir)
+    tests = [pd.read_csv(r / "scores_test.csv") for r in runs]
+    ensemble = tests[0].assign(score=np.mean([t["score"].to_numpy() for t in tests], axis=0))
+    ens_metrics, ens_per_patient = report(
+        ensemble["label"], ensemble["score"], ensemble["patient"], threshold
+    )
     summary = {
+        "seed": cfg["seed"],
         "folds": {k: s["metrics"]["auc"] for k, s in zip(folds, fold_summaries, strict=True)},
         "oof_auc": auc(oof["label"], oof["score"]),
         "threshold": threshold,
         "final_epochs": epochs,
         "test": json.loads((final / "metrics.json").read_text())["metrics"],
+        "test_ensemble": ens_metrics,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     oof.to_csv(out / "scores_oof.csv", index=False)
+    ensemble.to_csv(out / "scores_test_ensemble.csv", index=False)
+    ens_per_patient.to_csv(out / "per_patient_ensemble.csv")
     return out
+
+
+def done_seeds(name: str, out_dir=RUNS_DIR) -> set[int]:
+    seeds = set()
+    for path in Path(out_dir).glob(f"{name}_cv_*/summary.json"):
+        summary = json.loads(path.read_text())
+        if "test_ensemble" in summary:
+            seeds.add(summary["seed"])
+    return seeds
 
 
 def main() -> None:
@@ -242,6 +266,8 @@ def main() -> None:
     parser.add_argument("--fold", type=int, default=0)
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--cv", action="store_true")
+    parser.add_argument("--seeds", type=int, nargs="+")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--subset", type=float, default=1.0)
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--out-dir", type=Path, default=RUNS_DIR)
@@ -250,15 +276,21 @@ def main() -> None:
 
     cfg = load_config(args.config)
     if args.cv:
-        out = cv(cfg, args.subset, args.out_dir, args.processed_dir)
-        summary = json.loads((out / "summary.json").read_text())
-        t = summary["test"]
-        folds = ", ".join(f"{a:.3f}" for a in summary["folds"].values())
-        print(
-            f"{out.name}: fold AUC {folds}, out-of-fold AUC {summary['oof_auc']:.3f}, "
-            f"{summary['final_epochs']} epochs; test AUC {t['auc']:.3f}, EER {t['eer']:.3f}, "
-            f"FAR {t['far']:.3f}, miss {t['miss_rate']:.3f}"
-        )
+        skip = done_seeds(cfg["name"], args.out_dir) if args.resume else set()
+        for seed in args.seeds or [cfg["seed"]]:
+            if seed in skip:
+                print(f"{cfg['name']} seed {seed}: already done, skipped")
+                continue
+            out = cv({**cfg, "seed": seed}, args.subset, args.out_dir, args.processed_dir)
+            summary = json.loads((out / "summary.json").read_text())
+            t, e = summary["test"], summary["test_ensemble"]
+            folds = ", ".join(f"{a:.3f}" for a in summary["folds"].values())
+            print(
+                f"{out.name} (seed {seed}): fold AUC {folds}, out-of-fold AUC "
+                f"{summary['oof_auc']:.3f}, {summary['final_epochs']} epochs; test AUC "
+                f"{t['auc']:.3f}, FAR {t['far']:.3f}, miss {t['miss_rate']:.3f}; fold ensemble "
+                f"AUC {e['auc']:.3f}, FAR {e['far']:.3f}, miss {e['miss_rate']:.3f}"
+            )
         return
     fold = None if args.final else args.fold
     out = run(cfg, fold, args.subset, args.threshold, args.out_dir, args.processed_dir)

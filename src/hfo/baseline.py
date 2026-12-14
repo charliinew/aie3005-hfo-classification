@@ -90,6 +90,7 @@ def run(band: str, processed_dir=PROCESSED_DIR) -> dict:
         "coefficients": coefs,
         "test_y": y[~dev],
         "test_score": test_score,
+        "oof": meta.loc[dev, ["recording", "patient", "label"]].assign(score=oof),
     }
 
 
