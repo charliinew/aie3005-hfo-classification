@@ -10,7 +10,17 @@ from hfo.data import get_split
 from hfo.models import build_model
 from hfo.preprocess import CROP_SAMPLES, save_processed
 from hfo.tfr import normalise_images, save_tfr, spectrogram
-from hfo.train import DEFAULTS, cv, load_config, load_input, run, split_sets, subset_mask
+from hfo.train import (
+    DEFAULTS,
+    cv,
+    embed,
+    load_config,
+    load_input,
+    load_run,
+    run,
+    split_sets,
+    subset_mask,
+)
 
 
 @pytest.fixture
@@ -148,3 +158,17 @@ def test_image_input_trains(processed_dir, tmp_path):
     assert json.loads((out / "metrics.json").read_text())["metrics"]["auc"] > 0.8
     with pytest.raises(ValueError):
         load_input({**cfg, "input": "image"}, processed_dir)
+
+
+def test_load_run_and_embed_match_saved_scores(processed_dir, tmp_path):
+    out = run(
+        small_cfg(epochs=2), None, threshold=0.5, out_dir=tmp_path, processed_dir=processed_dir
+    )
+    net, cfg = load_run(out)
+    X, meta = load_input(cfg, processed_dir)
+    test = (meta["recording"].map(get_split()["set"]) == "test").to_numpy()
+    z = embed(net, X[test])
+    assert z.shape == (test.sum(), 8)
+    scores = torch.sigmoid(net.head(torch.from_numpy(z)).squeeze(-1)).detach().numpy()
+    saved = pd.read_csv(out / "scores_test.csv")["score"].to_numpy()
+    assert np.allclose(scores, saved, atol=1e-4)
