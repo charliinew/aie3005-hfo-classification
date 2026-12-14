@@ -1,0 +1,95 @@
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+import yaml
+
+from hfo.data import get_split
+from hfo.models import build_model
+from hfo.preprocess import CROP_SAMPLES, save_processed
+from hfo.train import DEFAULTS, load_config, run, split_sets, subset_mask
+
+
+@pytest.fixture
+def processed_dir(tmp_path):
+    rng = np.random.default_rng(0)
+    split = get_split()
+    rows = [(r, p, label) for r, p in split["patient"].items() for label in (0, 1) * 6]
+    meta = pd.DataFrame(rows, columns=["recording", "patient", "label"])
+    t = np.arange(CROP_SAMPLES) / 1000
+    burst = np.sin(2 * np.pi * 200 * t) * np.exp(-(((t - 0.5) / 0.02) ** 2))
+    X = rng.normal(0, 1, (len(meta), CROP_SAMPLES)) + 4 * meta["label"].to_numpy()[:, None] * burst
+    save_processed("hfo", X.astype(np.float32), meta, tmp_path)
+    return tmp_path
+
+
+def small_cfg(**kw):
+    return {
+        **DEFAULTS,
+        "name": "test",
+        "epochs": 10,
+        "lr": 1e-2,
+        "batch_size": 16,
+        "model_args": {"channels": 4},
+        **kw,
+    }
+
+
+def test_model_output_and_embedding():
+    logits, emb = build_model("small_cnn1d", channels=4)(torch.zeros(3, 1, CROP_SAMPLES))
+    assert logits.shape == (3,)
+    assert emb.shape == (3, 8)
+    with pytest.raises(ValueError):
+        build_model("unknown")
+
+
+def test_load_config_fills_defaults(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text(yaml.safe_dump({"epochs": 2}))
+    cfg = load_config(path)
+    assert cfg["epochs"] == 2
+    assert cfg["name"] == "run"
+    assert cfg["batch_size"] == DEFAULTS["batch_size"]
+
+
+def test_split_sets_keeps_folds_apart():
+    meta = pd.DataFrame(
+        {"set": ["train", "val", "train", "test"], "fold": pd.array([1, 0, 2, pd.NA], "Int64")}
+    )
+    sets = split_sets(meta, 0)
+    assert sets["train"].tolist() == [True, False, True, False]
+    assert sets["val"].tolist() == [False, True, False, False]
+    final = split_sets(meta, None)
+    assert final["train"].tolist() == [True, True, True, False]
+    assert final["test"].tolist() == [False, False, False, True]
+
+
+def test_subset_keeps_every_set_and_class():
+    meta = pd.DataFrame({"set": ["train"] * 50 + ["test"] * 50, "label": [0, 1] * 50})
+    keep = subset_mask(meta, 0.2)
+    assert keep.sum() == 20
+    assert meta[keep].groupby(["set", "label"]).size().min() >= 1
+    assert subset_mask(meta, 1.0).all()
+
+
+def test_fold_run_writes_outputs_and_learns(processed_dir, tmp_path):
+    out = run(small_cfg(), 0, out_dir=tmp_path / "runs", processed_dir=processed_dir)
+    for name in ["config.yaml", "history.csv", "metrics.json", "best.pt", "curves.png"]:
+        assert (out / name).exists()
+    summary = json.loads((out / "metrics.json").read_text())
+    assert summary["eval_set"] == "val"
+    assert summary["metrics"]["auc"] > 0.9
+    scores = pd.read_csv(out / "scores_val.csv")
+    assert set(scores["recording"]) <= set(get_split().query("fold == 0").index)
+
+
+def test_final_run_evaluates_on_test(processed_dir, tmp_path):
+    out = run(
+        small_cfg(epochs=2), None, threshold=0.5, out_dir=tmp_path, processed_dir=processed_dir
+    )
+    summary = json.loads((out / "metrics.json").read_text())
+    assert summary["eval_set"] == "test"
+    assert summary["threshold_source"] == "given"
+    assert len(pd.read_csv(out / "history.csv")) == 2

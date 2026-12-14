@@ -1,0 +1,12 @@
+name: small_cnn1d_hfo
+model: small_cnn1d
+model_args:
+  kernel_size: 7
+  channels: 16
+band: hfo
+epochs: 30
+batch_size: 64
+lr: 0.001
+patience: 5
+max_shift: 0
+seed: 0
