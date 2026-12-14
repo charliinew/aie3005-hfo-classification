@@ -13,7 +13,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from hfo import FS
-from hfo.data import N_FOLDS, ROOT, get_split
+from hfo.data import N_FOLDS, ROOT, TASKS, get_split, select_task
 from hfo.evaluate import auc, choose_threshold, eer, reference_scores, report, roc
 from hfo.preprocess import BANDS, PROCESSED_DIR, load_processed
 
@@ -59,8 +59,8 @@ def out_of_fold(F: pd.DataFrame, y: np.ndarray, fold: np.ndarray) -> np.ndarray:
     return scores
 
 
-def run(band: str, processed_dir=PROCESSED_DIR) -> dict:
-    X, meta = load_processed(band, processed_dir)
+def run(band: str, processed_dir=PROCESSED_DIR, task: str = "artefact") -> dict:
+    X, meta = select_task(*load_processed(band, processed_dir), task)
     meta = meta.join(get_split()[["set", "fold"]], on="recording")
     F = features(X)
     y = meta["label"].to_numpy()
@@ -178,15 +178,20 @@ def save(results: list[dict], table: pd.DataFrame, out_dir=RUNS_DIR) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
-    parser.add_argument("--out-dir", type=Path, default=RUNS_DIR)
+    parser.add_argument("--out-dir", type=Path)
+    parser.add_argument("--task", choices=TASKS, default="artefact")
     args = parser.parse_args()
 
-    results = [run(band, args.processed_dir) for band in BANDS]
+    results = [run(band, args.processed_dir, args.task) for band in BANDS]
     table = summary(results)
-    save(results, table, args.out_dir)
-    FIG_DIR.mkdir(parents=True, exist_ok=True)
-    plot_roc(results)
-    plot_coefficients(results)
+    default_dir = (
+        RUNS_DIR if args.task == "artefact" else RUNS_DIR.with_name(f"baseline_{args.task}")
+    )
+    save(results, table, args.out_dir or default_dir)
+    if args.task == "artefact":
+        FIG_DIR.mkdir(parents=True, exist_ok=True)
+        plot_roc(results)
+        plot_coefficients(results)
     with pd.option_context("display.float_format", "{:.3f}".format, "display.width", 140):
         print(table)
 
