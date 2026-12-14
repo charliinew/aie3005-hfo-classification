@@ -56,6 +56,11 @@ with the HFO data. Download notes and first checks are in [`data/README.md`](dat
 - **Cleaning:** windows with unreliable labels are removed (1,348 of 27,589, see `data/README.md`).
 - **Pre-processing:** notch filtering at 180, 300 and 420 Hz (60 Hz is already removed in the data),
   zero-phase band-pass filtering, a 1 s window centred on each candidate, per-window z-score.
+- **Baseline:** log relative power in 1-30, 30-80, 80-250 and 250-450 Hz (Welch PSD), peak
+  frequency, line length and kurtosis, then a logistic regression with balanced class weights.
+  `python -m hfo.baseline` runs both bands: cross-validation over the 4 folds, threshold from the
+  out-of-fold scores, final model on the 17 train patients, one test evaluation. Tables in
+  `runs/baseline/` (not committed), figures in `docs/figures/baseline_*.png`.
 - **Filtering study:** HFO band (80-450 Hz) versus a broader band (4-450 Hz) that keeps the slower
   spike waveform. The data are at 1 kHz, so bands stop below the 500 Hz Nyquist frequency.
 
