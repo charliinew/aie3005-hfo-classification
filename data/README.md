@@ -149,6 +149,26 @@ X, meta = load_processed("hfo")
 meta = meta.join(get_split()[["set", "fold"]], on="recording")
 ```
 
+## Time-frequency representations
+`python -m hfo.tfr --plot` turns the pre-processed windows of both bands into images for the CNN 2D
+(issue #14) and writes `data/processed/{stft,cwt}_{hfo,broad}.npy` (float16, about 200 MB each) and
+`{stft,cwt}_{band}.json` (frequency axis); rows follow `meta.parquet`. About 20 s for the four.
+- **Spectrogram (`stft`):** Hann window of 64 ms, hop 8 ms, log power in dB; 29 frequencies (0 to
+  437.5 Hz, 15.6 Hz apart) x 126 frames. 64 ms holds several cycles of an 80 Hz oscillation and is
+  about the length of an HFO, so the time and frequency resolutions are both usable; 32 ms would
+  give 31 Hz bins, 128 ms would smear the events in time.
+- **Scalogram (`cwt`):** complex Morlet wavelets of 6 cycles at 32 log-spaced frequencies over the
+  band (80-450 Hz for `hfo`, 10-450 Hz for `broad`: below 10 Hz the wavelet is longer than the
+  window), power averaged over 8 ms; 32 x 125. Short wavelets at high frequency, long ones at low
+  frequency, where the STFT uses one window for all.
+- Example per class: `docs/figures/tfr_examples.png`.
+
+```python
+from hfo.tfr import load_tfr
+
+S, meta, freqs = load_tfr("cwt", "hfo")  # (26241, 32, 125)
+```
+
 ## Optional second dataset: Falach et al., interictal spikes
 - **Reference:** R. Falach et al., Scientific Data 11, 1354, 2024, doi.org/10.1038/s41597-024-04187-y
 - **Data:** https://github.com/nemarDatasets/nm000360

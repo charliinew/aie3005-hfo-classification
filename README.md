@@ -56,11 +56,6 @@ with the HFO data. Download notes and first checks are in [`data/README.md`](dat
 - **Cleaning:** windows with unreliable labels are removed (1,348 of 27,589, see `data/README.md`).
 - **Pre-processing:** notch filtering at 180, 300 and 420 Hz (60 Hz is already removed in the data),
   zero-phase band-pass filtering, a 1 s window centred on each candidate, per-window z-score.
-- **Baseline:** log relative power in 1-30, 30-80, 80-250 and 250-450 Hz (Welch PSD), peak
-  frequency, line length and kurtosis, then a logistic regression with balanced class weights.
-  `python -m hfo.baseline` runs both bands: cross-validation over the 4 folds, threshold from the
-  out-of-fold scores, final model on the 17 train patients, one test evaluation. Tables in
-  `runs/baseline/` (not committed), figures in `docs/figures/baseline_*.png`.
 - **Filtering study:** HFO band (80-450 Hz) versus a broader band (4-450 Hz) that keeps the slower
   spike waveform. The data are at 1 kHz, so bands stop below the 500 Hz Nyquist frequency.
 
@@ -70,10 +65,15 @@ One script for every neural model, configured by a YAML file in `configs/`:
 python -m hfo.train --config configs/small_cnn1d_hfo.yaml --subset 0.05   # quick local check
 python -m hfo.train --config configs/small_cnn1d_hfo.yaml --fold 2        # train on folds 0, 1, 3, validate on 2
 python -m hfo.train --config configs/small_cnn1d_hfo.yaml --final --threshold 0.42
+python -m hfo.train --config configs/cnn1d_hfo.yaml --cv          # 4 folds, then final model and test
 ```
 - `--fold k` (default 0): train on the other folds, early stopping on the validation AUC of fold k.
 - `--final`: train on the 17 non-test patients for `epochs` epochs, no validation, evaluate on the
   test set with the threshold from the CV folds.
+- `--cv`: the 4 fold runs, threshold from their out-of-fold scores, final model trained for the
+  median best epoch, one test evaluation; summary in `runs/<name>_cv_<time>/summary.json`.
+- `input` in the config: `wave` (pre-processed 1 s window, CNN 1D) or `stft` / `cwt` (cached
+  time-frequency images, CNN 2D; floored at -60 dB and z-scored per image).
 - Weighted loss (artefacts weighted by the class ratio of the training set), fixed seed, device
   chosen automatically (cuda, mps, cpu).
 - Each run writes `runs/<name>_<fold|final>_<time>/` (not committed): config, training history and
