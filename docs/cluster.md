@@ -21,10 +21,14 @@ Items marked _to check_ are still open in issue #2.
      (`sm_120 is not compatible with the current PyTorch installation`, it stops at `sm_86`), and
      newer PyTorch versions do not exist for its Python 3.8.
    - Resources: `1vGPU*5090` (shared GPU, about 8 GB of GPU memory, enough for our models) or
-     `1*GPU*5090` (full GPU, 32 GB). 24 CPU cores and 32 GB RAM in both cases.
+     `1*GPU*5090` (full GPU, 32 GB). 24 CPU cores and 32 GB RAM in both cases. Only `1*GPU*5090`
+     was offered on 15 December.
      _To check: whether both count the same against the quota._
-   - Data storage: select the storage created above.
-   - Billing: Post-paid. Then Create.
+   - Data storage: select the storage created above, mounted at `/ai/temp`.
+   - Open ports: leave empty. An environment created with a port (internal `2222`) failed
+     (申请失败); the same one without a port started.
+   - Billing: the **Postpaid** tab. The default tab is a prepaid purchase (1 week), which would
+     reserve far more hours than needed. Then Create.
 3. When the status is Running, open **Mlab** (Jupyter). New > Terminal for a shell. The prompt starts
    with `root@ai`: commands for the cluster go there, not in a terminal on your own computer.
 4. **Check the GPU** in that terminal:
@@ -33,23 +37,33 @@ Items marked _to check_ are still open in issue #2.
    python -c "import torch; x = torch.randn(1000, 1000, device='cuda'); print(torch.__version__, torch.cuda.get_device_name(), (x @ x).sum().item())"
    ```
    The second command must print a number within a few seconds, without any `sm_120` warning.
-   `nvidia-smi` lists all 8 RTX 5090 of the node, several of them used by other people.
-   _To check: which GPU is ours with `1vGPU`._
+   Checked on 15 December: torch `2.12.0a0+...nv26.05` (NVIDIA build), RTX 5090, 32 GB.
+   With `1*GPU`, `nvidia-smi` shows only our GPU. On 11 December it listed all 8 RTX 5090 of the
+   node. _To check: which GPU is ours with `1vGPU`._
 5. **Repository and data**, once, on the storage:
    ```bash
    cd /ai/temp
    git clone https://github.com/charliinew/aie3005-hfo-classification.git
    cd aie3005-hfo-classification
-   pip install -e .            # keeps the image's CUDA torch
+   pip install --no-deps -e .
+   pip install numpy scipy pandas pyarrow scikit-learn matplotlib huggingface_hub pyyaml tqdm
+   python -c "import torch, hfo; print(torch.__version__, torch.cuda.is_available())"
    HF_ENDPOINT=https://hf-mirror.com python scripts/download_data.py
    python scripts/download_data.py --check
    ```
+   `--no-deps` and the explicit list leave out `torch`: the image's torch is a pre-release NVIDIA
+   build, which a plain `pip install -e .` could replace with a standard torch that does not run on
+   the RTX 5090. PyPI is reachable without a mirror.
    GitHub is reachable from the cluster, but Hugging Face is not
    (`httpx.ConnectError: [Errno 99] Cannot assign requested address`): the `HF_ENDPOINT` mirror is
    needed. `--check` must show 34 recordings and 27,589 candidates.
 
-## SSH access (optional)
-Mlab is enough for most work. For SSH from your own computer:
+## SSH access (does not work yet)
+Mlab is enough. Tried on 15 December: the environment page gives `ssh root@10.0.1.158 -p 36434`,
+but `10.0.1.x` is internal to the cluster (`No route to host` from the campus network), and the
+same port on `10.27.126.1` is refused. An SSH server already runs in the image (started with the
+environment). Opening a port at creation made the environment fail (see above). Steps from
+11 December, kept for reference:
 1. On the environment page, open a port: name of your choice, **internal port `2222`**. The platform
    gives the external port (for example `31081`). It changes if the environment is recreated.
 2. In the Mlab terminal, start the SSH server (again after each release):
@@ -72,13 +86,20 @@ Mlab is enough for most work. For SSH from your own computer:
 ```bash
 cd /ai/temp/aie3005-hfo-classification
 git pull
-pip install -e .            # keeps the image's CUDA torch
+pip install --no-deps -e .
 nvidia-smi
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name())"
 # long runs: survive closing the browser
 tmux new -s run              # or: nohup ... > runs/log.txt 2>&1 &
 ```
 _To check: that a process started with `tmux` or `nohup` survives closing the browser._
+
+**Copying results back.** Downloads from the Jupyter file browser stayed stuck at 100 % in one
+browser (even for a 1 KB file) and worked in Safari. Archive the runs first:
+`tar czf runs_grid.tgz --exclude=best.pt runs/` (118 MB for the grid).
+
+Files named `.!!!<random>.doc`, `.cpp`, `.xls`, `.db` appear in every folder of the storage. They
+are not ours (probably decoys of the platform's security software): do not commit or copy them.
 
 When the runs are done: **More > Release (回收)** on the environment, so it stops using the quota.
 After a release, the SSH server has to be started again. _To check: that the files on `/ai/temp`
@@ -112,7 +133,18 @@ python -m hfo.tfr --band hfo --kind cwt
 python scripts/make_grid.py configs/cnn1d_hfo.yaml configs/cnn2d_cwt_hfo.yaml   # configs/grid/
 scripts/run_experiments.sh configs/grid/*.yaml -- --cv --seeds 0 1 2 --resume
 ```
-On the Mac (MPS) one `--cv` run takes about 1 min (CNN 1D) and 2 min (CNN 2D CWT) at width 1.
+Set **`export OMP_NUM_THREADS=4`** first. Without it, PyTorch spreads every small CPU operation
+over all cores and a CNN 1D `--cv` run takes 2 min 44 s with the GPU at 21 %; with it, 37 s. The
+GPU is still far from full, so 3 queues run side by side (a few seconds apart, the log name has the
+time to the second):
+```bash
+export OMP_NUM_THREADS=4
+scripts/run_experiments.sh configs/grid/cnn1d_hfo_*.yaml -- --cv --seeds 0 1 2 --resume; sleep 2
+scripts/run_experiments.sh configs/grid/cnn2d_cwt_hfo_*_w0.5.yaml configs/grid/cnn2d_cwt_hfo_*_w1.yaml -- --cv --seeds 0 1 2 --resume; sleep 2
+scripts/run_experiments.sh configs/grid/cnn2d_cwt_hfo_*_w2.yaml -- --cv --seeds 0 1 2 --resume
+```
+The grid took 63 min of wall time this way. The same seed does not give exactly the same result on
+CUDA (about 0.002 of OOF AUC).
 The choice is made on the out-of-fold AUC (mean over seeds), never on the test metrics.
 
 When the queue is done: `python -m hfo.aggregate runs/`, add a line below with the hours it prints,
@@ -122,3 +154,4 @@ copy back `runs/results.csv` and the `*_cv_*` folders (without `best.pt` if spac
 ## GPU time log
 | Date | Who | Runs | GPU hours |
 |---|---|---|---|
+| 2026-12-15 | Charles | grid #19: 162 `--cv` runs (54 configs × 3 seeds), 3 queues | 2.30 (1 h 03 wall) |
