@@ -113,7 +113,7 @@ stay after a release._
 
 ## Experiment queue
 Runs a list of configs one after another in the background (`nohup`), so the queue survives closing
-the browser (checked on 15 December). Each config is passed to `python -m hfo.train` with the options after `--` (default
+the browser. Each config is passed to `python -m hfo.train` with the options after `--` (default
 `--cv`); the log goes to `runs/queue_<time>.log`.
 ```bash
 scripts/run_experiments.sh configs/cnn1d_hfo.yaml configs/cnn2d_cwt_hfo.yaml -- --cv --seeds 0 1 2 --resume
