@@ -89,6 +89,10 @@ Autoencoder (no labels, issue #21): `python -m hfo.autoencoder --band hfo` train
 autoencoder on the windows of the 17 CV patients and writes `runs/ae1d_<band>_<time>/` (latent of
 every window, reconstruction error, weights).
 
+Self-supervised contrastive encoder (no labels, issue #22): `python -m hfo.contrastive --band hfo`
+trains the CNN 1D encoder with SimCLR (two augmented views per window) on the 17 CV patients and
+writes the embedding of every window to `runs/simclr_<band>_<time>/`.
+
 ## Evaluation
 - **Splits by patient:** the authors' official test set (12 patients), 4 patients for validation and
   13 for training, fixed in `splits/ucla_split.json` (see [`data/README.md`](data/README.md#splits)).
