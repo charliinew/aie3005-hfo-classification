@@ -76,6 +76,22 @@ def predict(net: nn.Module, X: torch.Tensor, device, batch_size: int = 512) -> t
         )
 
 
+def embed(net: nn.Module, X: np.ndarray, batch_size: int = 512) -> np.ndarray:
+    T = torch.from_numpy(X[:, None].astype(np.float32))
+    net.eval()
+    with torch.no_grad():
+        return torch.cat(
+            [net(T[i : i + batch_size])[1] for i in range(0, len(T), batch_size)]
+        ).numpy()
+
+
+def load_run(run_dir) -> tuple[nn.Module, dict]:
+    cfg = {**DEFAULTS, **yaml.safe_load((Path(run_dir) / "config.yaml").read_text())}
+    net = build_model(cfg["model"], **cfg["model_args"])
+    net.load_state_dict(torch.load(Path(run_dir) / "best.pt", map_location="cpu"))
+    return net.eval(), cfg
+
+
 def train(cfg: dict, X: np.ndarray, y: np.ndarray, sets: dict, device) -> tuple:
     torch.manual_seed(cfg["seed"])
     rng = np.random.default_rng(cfg["seed"])
