@@ -76,6 +76,8 @@ python -m hfo.train --config configs/cnn1d_hfo.yaml --cv          # 4 folds, the
   models also score the test set: their mean (fold ensemble) is evaluated with the same threshold.
 - Batches of configs: `scripts/run_experiments.sh`, `scripts/make_grid.py` and
   `python -m hfo.aggregate`, see [`docs/cluster.md`](docs/cluster.md#experiment-queue).
+- `task` in the config: `artefact` (default, real HFO vs artefact) or `spike` (real HFOs only, HFO
+  with spike vs without spike, `configs/*_spike.yaml`).
 - `input` in the config: `wave` (pre-processed 1 s window, CNN 1D) or `stft` / `cwt` (cached
   time-frequency images, CNN 2D; floored at -60 dB and z-scored per image).
 - Weighted loss (artefacts weighted by the class ratio of the training set), fixed seed, device

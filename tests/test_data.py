@@ -232,3 +232,16 @@ def test_clean():
     assert Xc[:, 0].tolist() == [0.0, 1.0, 3.0]
     assert mc["detector"].tolist() == ["ste", "ste", "ste"]
     assert len(mc) == len(Xc)
+
+
+def test_select_task_keeps_hfos_and_uses_spike_label():
+    from hfo.data import select_task
+
+    X = np.arange(8).reshape(4, 2)
+    meta = pd.DataFrame({"label": [0, 1, 1, 0], "spike": [0, 1, 0, 0]})
+    Xs, ms = select_task(X, meta, "spike")
+    assert Xs.tolist() == [[2, 3], [4, 5]]
+    assert ms["label"].tolist() == [1, 0]
+    assert select_task(X, meta, "artefact")[1] is meta
+    with pytest.raises(ValueError):
+        select_task(X, meta, "other")

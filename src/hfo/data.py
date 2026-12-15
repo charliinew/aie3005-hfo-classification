@@ -159,3 +159,15 @@ def clean(X: np.ndarray, meta: pd.DataFrame) -> tuple[np.ndarray, pd.DataFrame]:
     first = ~key[rest].duplicated().reindex(meta.index, fill_value=True)
     keep = (rest & ~contradictory & first).to_numpy()
     return X[keep], meta[keep].reset_index(drop=True)
+
+
+TASKS = ("artefact", "spike")
+
+
+def select_task(X: np.ndarray, meta: pd.DataFrame, task: str) -> tuple[np.ndarray, pd.DataFrame]:
+    if task == "artefact":
+        return X, meta
+    if task == "spike":
+        hfo = (meta["label"] == 1).to_numpy()
+        return X[hfo], meta[hfo].assign(label=meta.loc[hfo, "spike"]).reset_index(drop=True)
+    raise ValueError(f"task must be one of {TASKS}, not {task!r}")

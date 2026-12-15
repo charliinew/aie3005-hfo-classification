@@ -29,6 +29,7 @@ def collect(runs_dir=RUNS_DIR) -> pd.DataFrame:
         row = {
             "run": path.parent.name,
             "name": cfg["name"],
+            "task": cfg["task"],
             "model": cfg["model"],
             "input": cfg["input"],
             "band": cfg["band"],
@@ -53,7 +54,7 @@ def collect(runs_dir=RUNS_DIR) -> pd.DataFrame:
 
 
 def by_config(results: pd.DataFrame) -> pd.DataFrame:
-    keys = ["model", "input", "band", "lr", "dropout", "channels"]
+    keys = ["task", "model", "input", "band", "lr", "dropout", "channels"]
     full = results[results["subset"] >= 1].drop_duplicates([*keys, "seed"], keep="last")
     return (
         full.groupby(keys, dropna=False)

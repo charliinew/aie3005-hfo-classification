@@ -13,7 +13,7 @@ import torch
 import yaml
 from torch import nn
 
-from hfo.data import ROOT, get_split
+from hfo.data import ROOT, get_split, select_task
 from hfo.evaluate import auc, choose_threshold, report
 from hfo.models import build_model
 from hfo.preprocess import PROCESSED_DIR, load_processed
@@ -31,6 +31,7 @@ DEFAULTS = {
     "patience": 5,
     "max_shift": 0,
     "seed": 0,
+    "task": "artefact",
 }
 
 
@@ -182,7 +183,7 @@ def run(
     out_dir=RUNS_DIR,
     processed_dir=PROCESSED_DIR,
 ) -> Path:
-    X, meta = load_input(cfg, processed_dir)
+    X, meta = select_task(*load_input(cfg, processed_dir), cfg["task"])
     meta = meta.join(get_split()[["set", "fold"]], on="recording")
     keep = subset_mask(meta, subset, cfg["seed"])
     X, meta = X[keep], meta[keep].reset_index(drop=True)
