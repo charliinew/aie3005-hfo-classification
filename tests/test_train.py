@@ -8,22 +8,9 @@ import yaml
 
 from hfo.data import get_split
 from hfo.models import build_model
-from hfo.preprocess import CROP_SAMPLES, save_processed
+from hfo.preprocess import CROP_SAMPLES
 from hfo.tfr import normalise_images, save_tfr, spectrogram
 from hfo.train import DEFAULTS, cv, load_config, load_input, run, split_sets, subset_mask
-
-
-@pytest.fixture
-def processed_dir(tmp_path):
-    rng = np.random.default_rng(0)
-    split = get_split()
-    rows = [(r, p, label) for r, p in split["patient"].items() for label in (0, 1) * 6]
-    meta = pd.DataFrame(rows, columns=["recording", "patient", "label"])
-    t = np.arange(CROP_SAMPLES) / 1000
-    burst = np.sin(2 * np.pi * 200 * t) * np.exp(-(((t - 0.5) / 0.02) ** 2))
-    X = rng.normal(0, 1, (len(meta), CROP_SAMPLES)) + 4 * meta["label"].to_numpy()[:, None] * burst
-    save_processed("hfo", X.astype(np.float32), meta, tmp_path)
-    return tmp_path
 
 
 def small_cfg(**kw):
@@ -115,6 +102,13 @@ def test_cv_uses_out_of_fold_threshold(processed_dir, tmp_path):
     final = json.loads(next(out.glob("*_final_*/metrics.json")).read_text())
     assert final["threshold_source"] == "given"
     assert final["metrics"]["threshold"] == pytest.approx(summary["threshold"])
+    assert summary["seed"] == 0
+    folds = [pd.read_csv(f) for f in sorted(out.glob("*_fold*/scores_test.csv"))]
+    ensemble = pd.read_csv(out / "scores_test_ensemble.csv")
+    assert len(folds) == 4 and len(ensemble) == (get_split()["set"] == "test").sum() * 12
+    mean = np.mean([f["score"].to_numpy() for f in folds], axis=0)
+    assert np.allclose(ensemble["score"], mean)
+    assert summary["test_ensemble"]["threshold"] == pytest.approx(summary["threshold"])
 
 
 def test_cnn2d_embed_matches_forward():
