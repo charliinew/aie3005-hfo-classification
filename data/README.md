@@ -175,6 +175,13 @@ S, meta, freqs = load_tfr("cwt", "hfo")  # (26241, 32, 125)
 - Expert-marked interictal discharges in short sleep iEEG excerpts, shared at 1 kHz
 - Use only the 10 UCLA patients annotated on all intracranial channels
 - Separate task, trained and tested on its own, **never mixed with the HFO data**
+- Download (figshare archive of the authors, 272 MB, MD5 checked) and extraction to `data/raw/falach/`:
+  `python scripts/download_falach.py`
+- The 10 patients annotated on all channels are sub-16 to sub-25 (only ones with contacts beyond the
+  3 most medial in `derivatives/*_events_interpretation.tsv`). `python -m hfo.spikes` cuts 1 s windows
+  (notch 60-420 Hz, 4-450 Hz, z-score) on the referential channels: one per marked channel and spike,
+  plus 5 random background windows per spike at least 1 s from any spike on that channel; test
+  patients sub-19, sub-21, sub-25, leave-one-patient-out CV on the 7 others (`hfo.spikes.TEST`)
 
 ## Expected local layout
 ```
