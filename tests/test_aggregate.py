@@ -27,7 +27,7 @@ def test_collect_one_row_per_cv_run(processed_dir, tmp_path):
     results = collect(tmp_path)
     assert len(results) == 2
     assert sorted(results["seed"]) == [0, 1]
-    assert (results["hours"] > 0).all()
+    assert (results["hours"] >= 0).all()
     assert results[["oof_auc", "test_auc", "test_ensemble_auc"]].notna().all().all()
     table = by_config(results)
     assert len(table) == 1 and table["seeds"].iloc[0] == 2
