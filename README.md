@@ -104,6 +104,46 @@ writes the embedding of every window to `runs/simclr_<band>_<time>/`.
   rate, ROC curve, precision and recall of the artefact class. Results reported per patient, and with
   cross-validation if time allows.
 
+## Results
+`python -m hfo.figures` reads the cross-validation runs in `runs/` (3 seeds per model and band, see
+[Training](#training)) and writes the results table (`docs/tables/results.md`, `results.csv`) and
+the final figures. Test metrics are those of the fold ensemble with the threshold from the
+out-of-fold scores (notebook 06).
+
+| Model | Band | Seeds | Fold AUC | OOF AUC | Test AUC | Test EER | FAR | Miss |
+|---|---|---|---|---|---|---|---|---|
+| Baseline (band powers + LR) | hfo | 1 | 0.861 ± 0.027 | 0.862 | 0.950 | 0.133 | 0.130 | 0.136 |
+| Baseline (band powers + LR) | broad | 1 | 0.933 ± 0.017 | 0.934 | 0.959 | 0.114 | 0.114 | 0.114 |
+| CNN 1D | hfo | 3 | 0.978 ± 0.006 | 0.978 ± 0.002 | 0.986 ± 0.001 | 0.053 ± 0.001 | 0.068 ± 0.004 | 0.037 ± 0.003 |
+| CNN 1D | broad | 3 | 0.963 ± 0.012 | 0.966 ± 0.002 | 0.976 ± 0.002 | 0.082 ± 0.005 | 0.099 ± 0.003 | 0.063 ± 0.012 |
+| CNN 1D, tuned (#19) | hfo | 3 | 0.980 ± 0.006 | 0.981 ± 0.000 | 0.986 ± 0.001 | 0.054 ± 0.002 | 0.074 ± 0.008 | 0.034 ± 0.003 |
+| CNN 2D, STFT | hfo | 3 | 0.960 ± 0.013 | 0.945 ± 0.010 | 0.986 ± 0.001 | 0.058 ± 0.003 | 0.080 ± 0.019 | 0.040 ± 0.021 |
+| CNN 2D, STFT | broad | 3 | 0.975 ± 0.007 | 0.973 ± 0.001 | 0.987 ± 0.001 | 0.055 ± 0.002 | 0.073 ± 0.006 | 0.036 ± 0.003 |
+| CNN 2D, CWT | hfo | 3 | 0.975 ± 0.007 | 0.974 ± 0.003 | 0.986 ± 0.000 | 0.050 ± 0.000 | 0.070 ± 0.005 | 0.028 ± 0.006 |
+| CNN 2D, CWT | broad | 3 | 0.968 ± 0.008 | 0.964 ± 0.002 | 0.984 ± 0.002 | 0.062 ± 0.005 | 0.087 ± 0.039 | 0.047 ± 0.021 |
+
+All CNN runs on one RTX 5090 (cluster), 3 seeds; ± is the std over folds × seeds (fold AUC) or over
+seeds (other columns); the baseline is deterministic (one fit). Test metrics: fold ensemble,
+threshold from the out-of-fold scores. Best band per model chosen on the out-of-fold AUC: broad for
+the baseline and the STFT, HFO band for CNN 1D and CWT.
+
+| Figure | Made by |
+|---|---|
+| `final_roc.png`, `final_bands.png`, `final_per_patient.png` | `python -m hfo.figures` |
+| `audit_*.png` | `notebooks/01_data_audit.ipynb` |
+| `filters_response.png` | `python -m hfo.preprocess` |
+| `baseline_*.png` | `python -m hfo.baseline` |
+| `tfr_examples.png` | `python -m hfo.tfr` |
+| `cnn1d_kernels.png` | `notebooks/02_cnn1d.ipynb` |
+| `cnn_roc.png` | `notebooks/03_cnn2d.ipynb` |
+| `filtering_*.png` | `notebooks/04_filtering_study.ipynb` |
+| `embeddings_*.png` | `notebooks/05_embeddings.ipynb` |
+| `cv_*.png` | `notebooks/06_cross_validation.ipynb` |
+| `spike_*.png` | `notebooks/07_spike_subtype.ipynb` |
+| `ae_reconstructions.png` | `notebooks/08_autoencoder.ipynb` |
+| `contrastive_label_efficiency.png` | `notebooks/09_contrastive.ipynb` |
+| `falach_*.png` | `notebooks/10_falach_spikes.ipynb` |
+
 ## Extensions (optional)
 - HFO with spike vs. HFO without spike
 - Autoencoder as an alternative representation
