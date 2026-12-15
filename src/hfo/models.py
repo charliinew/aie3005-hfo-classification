@@ -87,7 +87,52 @@ class CNN2D(nn.Module):
         return self.head(z).squeeze(-1), z
 
 
-MODELS = {"small_cnn1d": SmallCNN1D, "cnn1d": CNN1D, "cnn2d": CNN2D}
+class AutoEncoder1D(nn.Module):
+    def __init__(
+        self,
+        channels: tuple[int, ...] = (16, 32, 64, 64),
+        kernel_size: int = 7,
+        latent: int = 32,
+        length: int = 1000,
+    ):
+        super().__init__()
+        pad = kernel_size // 2
+        self.length = length
+        enc, c_in = [], 1
+        for c_out in channels:
+            enc += [
+                nn.Conv1d(c_in, c_out, kernel_size, padding=pad),
+                nn.BatchNorm1d(c_out),
+                nn.ReLU(),
+                nn.MaxPool1d(2),
+            ]
+            c_in = c_out
+        self.encoder = nn.Sequential(*enc)
+        self.shape = (c_in, length // 2 ** len(channels))
+        self.to_latent = nn.Linear(c_in * self.shape[1], latent)
+        self.from_latent = nn.Linear(latent, c_in * self.shape[1])
+        dec = []
+        for c_out in [*channels[::-1][1:], channels[0]]:
+            dec += [
+                nn.Upsample(scale_factor=2),
+                nn.Conv1d(c_in, c_out, kernel_size, padding=pad),
+                nn.BatchNorm1d(c_out),
+                nn.ReLU(),
+            ]
+            c_in = c_out
+        dec.append(nn.Conv1d(c_in, 1, kernel_size, padding=pad))
+        self.decoder = nn.Sequential(*dec)
+
+    def embed(self, x):
+        return self.to_latent(self.encoder(x).flatten(1))
+
+    def forward(self, x):
+        z = self.embed(x)
+        h = self.decoder(self.from_latent(z).view(-1, *self.shape))
+        return nn.functional.interpolate(h, size=self.length, mode="linear"), z
+
+
+MODELS = {"small_cnn1d": SmallCNN1D, "cnn1d": CNN1D, "cnn2d": CNN2D, "ae1d": AutoEncoder1D}
 
 
 def build_model(name: str, **kwargs) -> nn.Module:

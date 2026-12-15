@@ -85,6 +85,10 @@ python -m hfo.train --config configs/cnn1d_hfo.yaml --cv          # 4 folds, the
 - Each run writes `runs/<name>_<fold|final>_<time>/` (not committed): config, training history and
   curves, metrics (`hfo.evaluate`), per-patient table, scores, best weights.
 
+Autoencoder (no labels, issue #21): `python -m hfo.autoencoder --band hfo` trains a 1D convolutional
+autoencoder on the windows of the 17 CV patients and writes `runs/ae1d_<band>_<time>/` (latent of
+every window, reconstruction error, weights).
+
 ## Evaluation
 - **Splits by patient:** the authors' official test set (12 patients), 4 patients for validation and
   13 for training, fixed in `splits/ucla_split.json` (see [`data/README.md`](data/README.md#splits)).
